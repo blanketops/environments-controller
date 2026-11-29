@@ -26,6 +26,8 @@ require (
 	sigs.k8s.io/controller-runtime v0.25.3
 )
 
+replace github.com/blanketops/environments => ../environments
+
 require (
 	carvel.dev/vendir v0.46.2 // indirect
 	cel.dev/cel-go v0.32.0 // indirect
@@ -35,7 +37,7 @@ require (
 	github.com/ProtonMail/go-crypto v1.1.6 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/blanketops/environments-contract v0.6.8 // indirect
+	github.com/blanketops/environments-contract v0.6.9 // indirect
 	github.com/blendle/zapdriver v1.3.1 // indirect
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
