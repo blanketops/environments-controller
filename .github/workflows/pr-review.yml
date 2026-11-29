@@ -54,7 +54,6 @@ jobs:
           GH_TOKEN: ${{ steps.pr-reviewer-token.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
-          LLM_MODEL: ${{ vars.LLM_MODEL }}
-        run: |
-          pr-reviewer review -pr "${PR}"
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+        run: pr-reviewer review -pr "${PR}"
