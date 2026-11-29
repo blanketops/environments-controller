@@ -26,8 +26,6 @@ require (
 	sigs.k8s.io/controller-runtime v0.25.3
 )
 
-replace github.com/blanketops/environments => ../environments
-
 require (
 	carvel.dev/vendir v0.46.2 // indirect
 	cel.dev/cel-go v0.32.0 // indirect

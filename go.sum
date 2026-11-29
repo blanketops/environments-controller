@@ -27,6 +27,8 @@ github.com/armon/go-socks5 v0.0.0-20160902184237-e75332964ef5 h1:0CwZNZbxp69SHPd
 github.com/armon/go-socks5 v0.0.0-20160902184237-e75332964ef5/go.mod h1:wHh0iHkYZB8zMSxRWpUBQtwG5a7fFgvEO+odwuTv2gs=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
+github.com/blanketops/environments v0.9.6-0.20261126075153-e5a8a69eb61c h1:eqHBtZi3hYi23koXQm197IOnP7Dqwc/A7bkOihj84G8=
+github.com/blanketops/environments v0.9.6-0.20261126075153-e5a8a69eb61c/go.mod h1:i0SUCpazJppa6FK0iVBOhqfbN5ylTZMM4agwqItJIts=
 github.com/blanketops/environments-api v0.4.4 h1:nznT+i4yQTnJpmo7YgsqRQwiRRIS3FasHeclDaUZJQA=
 github.com/blanketops/environments-api v0.4.4/go.mod h1:K/HKxgMPaI+ZbPaE1ckZr/0vHFUJYk5OR3z7cLjeCWg=
 github.com/blanketops/environments-contract v0.6.9 h1:h0efOS+U+V3Zygg+5qJmb0jaw3f13vXYt8O7Ct2VT+s=
