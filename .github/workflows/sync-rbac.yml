@@ -56,5 +56,5 @@ jobs:
           dest-path: config/rbac
           label: "RBAC from environments-controller ${{ github.ref_name }}"
           dry-run: ${{ inputs.dry-run && 'true' || 'false' }}
-          client-id: ${{ vars.ADMIN_CLIENT_ID }}
+          client-id: ${{ secrets.ADMIN_CLIENT_ID }}
           private-key: ${{ secrets.ADMIN_APP_PRIVATE_KEY }}
