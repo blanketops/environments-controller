@@ -38,7 +38,7 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ vars.DEVELOPER_CLIENT_ID }}
+          client-id: ${{ secrets.DEVELOPER_CLIENT_ID }}
           private-key: ${{ secrets.DEVELOPER_APP_PRIVATE_KEY }}
           owner: blanketops
           repositories: ${{ github.event.repository.name }}
@@ -46,5 +46,4 @@ jobs:
       - name: Open
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: |
-          developer open -base develop
+        run: developer open -base develop
