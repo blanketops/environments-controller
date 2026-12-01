@@ -18,6 +18,7 @@ go.work.sum
 # skip generated files, except for vendored files
 !vendor/**/zz_generated.*
 vendor
+*_role.yaml
 
 # ── ko build artifacts ───────────────────────────────────
 .ko.yaml.local

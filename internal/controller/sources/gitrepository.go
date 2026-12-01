@@ -25,6 +25,7 @@ package sources
 
 import (
 	"context"
+	"time"
 
 	sourcesv1alpha1 "github.com/blanketops/environments-api/api/sources/v1alpha1"
 	"github.com/blanketops/environments/core/command"
@@ -157,7 +158,7 @@ func (r *GitRepositoryReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		// reconcile via the watch. Requeue explicitly so the next reconcile
 		// runs the domain against the finalized object.
 		log.Info("reconcile done: finalizer added, requeuing")
-		return ctrl.Result{Requeue: true}, nil
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 	// Construct core command
 	cmd := command.Command{
