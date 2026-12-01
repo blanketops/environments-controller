@@ -44,7 +44,7 @@ jobs:
         id: pr-reviewer-token
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ vars.PR_REVIEWER_CLIENT_ID }}
+          client-id: ${{ secrets.PR_REVIEWER_CLIENT_ID }}
           private-key: ${{ secrets.PR_REVIEWER_APP_PRIVATE_KEY }}
           owner: blanketops
           repositories: ${{ github.event.repository.name }}

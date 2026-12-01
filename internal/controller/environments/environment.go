@@ -25,6 +25,7 @@ package environments
 
 import (
 	"context"
+	"time"
 
 	environmentv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	coreCommand "github.com/blanketops/environments/core/command"
@@ -153,7 +154,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			log.Error(err, "failed to add finalizer")
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{Requeue: true}, nil
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
 	// ── Route to engine ───────────────────────────────────────────────────────
