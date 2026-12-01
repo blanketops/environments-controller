@@ -25,7 +25,7 @@ jobs:
           id: app-token
           uses: actions/create-github-app-token@v3
           with:
-            client-id: ${{ vars.APP_CLIENT_ID }}
+            client-id: ${{ secrets.APP_CLIENT_ID }}
             private-key: ${{ secrets.APP_ID_PRIVATE_KEY }}
             owner: blanketops
             repositories: environments-controller
@@ -138,7 +138,7 @@ jobs:
           id: releaser-token
           uses: actions/create-github-app-token@v3
           with:
-            client-id: ${{ vars.RELEASER_APP_CLIENT_ID }}
+            client-id: ${{ secrets.RELEASER_APP_CLIENT_ID }}
             private-key: ${{ secrets.RELEASER_APP_PRIVATE_KEY }}
             owner: blanketops
             repositories: environments-controller
