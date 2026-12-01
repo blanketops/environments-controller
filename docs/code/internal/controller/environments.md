@@ -32,6 +32,7 @@ SetupWithManager does not yet construct a mediator, provider, or service, or cal
 
 ## Index
 
+- [Constants](<#constants>)
 - [type BuildReconciler](<#BuildReconciler>)
   - [func \(r \*BuildReconciler\) Reconcile\(ctx context.Context, req ctrl.Request\) \(ctrl.Result, error\)](<#BuildReconciler.Reconcile>)
   - [func \(r \*BuildReconciler\) SetupWithManager\(mgr ctrl.Manager\) error](<#BuildReconciler.SetupWithManager>)
@@ -48,6 +49,14 @@ SetupWithManager does not yet construct a mediator, provider, or service, or cal
   - [func \(r \*ServiceUnitReconciler\) Reconcile\(ctx context.Context, req ctrl.Request\) \(ctrl.Result, error\)](<#ServiceUnitReconciler.Reconcile>)
   - [func \(r \*ServiceUnitReconciler\) SetupWithManager\(mgr ctrl.Manager\) error](<#ServiceUnitReconciler.SetupWithManager>)
 
+
+## Constants
+
+<a name="EnvironmentFinalizer"></a>EnvironmentFinalizer gates Environment deletion on top\-down teardown: the domain's CmdDelete cascades deletion to every composed child CR \(Build, ServiceUnit, GitRepository, Deployment, Package, GitHubEvent\) and only completes once they are gone, then tears down the secret store. The finalizer is removed only after that teardown returns nil.
+
+```go
+const EnvironmentFinalizer = "environments.blanketops.dev/environment-finalizer"
+```
 
 <a name="BuildReconciler"></a>
 ## type BuildReconciler

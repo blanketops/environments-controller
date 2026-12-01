@@ -1,22 +1,60 @@
-# Changelog
+## [0.7.0] - 2026-12-01
 
-All notable changes to this project will be documented in this file.
+### 🚀 Features
 
+- *(deployment)* Migrate manifests-repo bootstrap to in-process go-git
+
+### 🐛 Bug Fixes
+
+- *(lint)* Fix lint issues, drop generated roles, lint ci update
+
+### 📚 Documentation
+
+- Auto-generate code documentation [skip ci] (#307)
+
+### 🧪 Testing
+
+- Fix CI failures by updating test environments to use 'local' secretStore provider
+
+### ⚙️ Miscellaneous Tasks
+
+- Switch self-hosted runners to GitHub-hosted ubuntu-latest
+- Switch ci.yaml (.yaml) self-hosted runner to ubuntu-latest
+- Install cosign/ko/crane/syft/buf on hosted runners
+- *(debt)* Remove generated, update mod
+- *(debt)* Remove generated, update mod
+- *(debt)* Mage lint, fmt, ci fail
+
+### ◀️ Revert
+
+- Restore self-hosted runners (billing blocks hosted runners)
+
+### 💼 Other
+
+- Upgrade environments module to HEAD (4401331) for local secretStore provider support
+- Merge release/v0.7.0 into main
 ## [0.6.9] - 2026-11-25
+
+### 🚀 Features
+
+- Implement Environment CmdDelete teardown for secret store resources
 
 ### 🐛 Bug Fixes
 
 - *(gitrepository)* Requeue after adding finalizer
 - *(gitrepository)* Tear down provider resources on delete
+- *(teardown)* Environment top-down cascade + wire GitHubEvent/GitRepository teardowns
+- *(deployment)* Bootstrap manifests repo on dev branch, never main
 
 ### ⚙️ Miscellaneous Tasks
 
 - Sync develop with main after release/v0.6.8
+- *(release)* Update changelog for v0.6.9 (#304)
+- Sync develop with main after release/v0.6.9
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.9 into main
-
 ## [0.6.8] - 2026-11-17
 
 ### 🚀 Features
@@ -62,17 +100,13 @@ All notable changes to this project will be documented in this file.
 - *(ko)* Drop CRD/ORAS publish, bump attest-build-provenance v2->v4
 - *(release)* Update changelog for v0.6.8 (#294)
 
-### Build
+### 💼 Other
 
 - *(deps)* Bump environments-bots releaser to v0.0.7
 - *(deps)* Bump environments-bots releaser to v0.0.7
 - *(deps)* Bump environments-bots releaser to v0.0.7
 - *(deps)* Bump developer binary to v0.1.0
-
-### Release
-
 - Merge release/v0.6.8 into main
-
 ## [0.6.7] - 2026-11-08
 
 ### ⚙️ Miscellaneous Tasks
@@ -80,10 +114,9 @@ All notable changes to this project will be documented in this file.
 - Sync develop with main after release/v0.6.6
 - *(release)* Update changelog for v0.6.7 (#226)
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.7 into main
-
 ## [0.6.6] - 2026-11-08
 
 ### 📚 Documentation
@@ -109,14 +142,10 @@ All notable changes to this project will be documented in this file.
 - *(ci)* Update actions
 - *(release)* Update changelog for v0.6.6 (#223)
 
-### Go
+### 💼 Other
 
 - Update go.sum dependencies
-
-### Release
-
 - Merge release/v0.6.6 into main
-
 ## [0.6.5] - 2026-10-21
 
 ### ⚙️ Miscellaneous Tasks
@@ -124,10 +153,9 @@ All notable changes to this project will be documented in this file.
 - Sync develop with main after release/v0.6.4
 - *(release)* Update changelog for v0.6.5 (#194)
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.5 into main
-
 ## [0.6.4] - 2026-10-21
 
 ### 🐛 Bug Fixes
@@ -151,10 +179,9 @@ All notable changes to this project will be documented in this file.
 - Sync develop with main
 - *(release)* Update changelog for v0.6.4 (#190)
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.4 into main
-
 ## [0.6.3] - 2026-10-20
 
 ### 🚀 Features
@@ -184,10 +211,9 @@ All notable changes to this project will be documented in this file.
 - *(release)* Make the workflows' commits verified
 - *(release)* Update changelog for v0.6.3
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.3 into main
-
 ## [0.6.2] - 2026-10-09
 
 ### 🚀 Features
@@ -229,10 +255,9 @@ All notable changes to this project will be documented in this file.
 - *(ci)* Bump oras-project/setup-oras from 1 to 2
 - Run workflows on zenith self-hosted runners
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.2 into main
-
 ## [0.6.1] - 2026-08-22
 
 ### 🐛 Bug Fixes
@@ -249,10 +274,9 @@ All notable changes to this project will be documented in this file.
 - *(release)* Update changelog for v0.6.0
 - Sync develop with main after release/v0.6.0
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.1 into main
-
 ## [0.6.0] - 2026-08-22
 
 ### 🚀 Features
@@ -270,10 +294,9 @@ All notable changes to this project will be documented in this file.
 - Sync develop with main after v0.5.0 changelog update
 - Bump environments to v0.8.1
 
-### Release
+### 💼 Other
 
 - Merge release/v0.6.0 into main
-
 ## [0.5.0] - 2026-08-22
 
 ### 🚀 Features
@@ -298,10 +321,9 @@ All notable changes to this project will be documented in this file.
 - Bump environments to v0.7.9
 - Bump environments to v0.8.0
 
-### Release
+### 💼 Other
 
 - Merge release/v0.5.0 into main
-
 ## [0.4.3] - 2026-08-20
 
 ### 🐛 Bug Fixes
@@ -327,10 +349,9 @@ All notable changes to this project will be documented in this file.
 - Bring lint fix + template fixes into main
 - Bring deployment.go lint fix into main
 
-### Release
+### 💼 Other
 
 - Merge release/v0.4.3 into main
-
 ## [0.4.2] - 2026-08-20
 
 ### 🚀 Features
@@ -353,7 +374,6 @@ All notable changes to this project will be documented in this file.
 - Add dependabot.yml (gomod, github-actions)
 - Bring dependabot.yml into main (Dependabot reads config from default branch)
 - Bring gofmt fix + README rewrite into main
-
 ## [0.4.1] - 2026-08-19
 
 ### 📚 Documentation
@@ -368,10 +388,9 @@ All notable changes to this project will be documented in this file.
 - Sync develop with main (code docs + coverage workflows)
 - Sync develop with main (dependency bump)
 
-### Release
+### 💼 Other
 
 - Merge release/v0.4.1 into main
-
 ## [0.4.0] - 2026-07-19
 
 ### 🐛 Bug Fixes
@@ -391,15 +410,11 @@ All notable changes to this project will be documented in this file.
 - Migrate all workflows off the retired GH_PAT secret, consolidate security scans
 - Sync develop with main before cutting release v0.4.0
 
-### Lint
+### 💼 Other
 
 - Fix golangci-lint findings surfaced now that CI auth actually works
 - Fix golangci-lint findings surfaced now that CI auth actually works
-
-### Release
-
 - Merge release/v0.4.0 into main
-
 ## [0.3.9] - 2026-07-16
 
 ### 🐛 Bug Fixes
@@ -410,11 +425,8 @@ All notable changes to this project will be documented in this file.
 
 - *(release)* Update changelog for v0.3.8
 - Sync develop with main after release/v0.3.8
-
 ## [0.3.8] - 2026-07-15
 
 ### ⚙️ Miscellaneous Tasks
 
 - Reconcile develop with squashed main history
-
-<!-- generated by git-cliff -->

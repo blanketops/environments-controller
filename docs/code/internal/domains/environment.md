@@ -10,17 +10,12 @@ Package environment implements the Environment resource domain.
 
 The Environment domain is responsible for managing the lifecycle of Environment resources. It receives commands from the Engine, resolves resource specifications into validated contracts, and records reconciliation outcomes through conditions and events.
 
-Current stage — intentionally minimal:
+Current stage:
 
 - Resolves the environment contract \(secretStore.provider required\)
 - Publishes resolved projection to cache
 - Sets standard conditions
-
-Deferred:
-
-- Secret store connection validation \(pkg/environment/api providers\)
-- Observer ref\-patching \(environment\-observer\)
-- Mediator prerequisites
+- On delete: tears down the ClusterSecretStore and ExternalSecrets
 
 ## Index
 
