@@ -111,24 +111,22 @@ func (d *DomainDomain) Handle(ctx context.Context, cmd command.Command) error {
 		if err != nil {
 			log.Error(err, "domain resolution failed")
 			d.events.FromError(domainCR, "DomainResolveFailed", err)
-			conditions.SetCondition(&domainCR.Status.Conditions, "DomainResolveFailed", conditions.ConditionFalse, "DomainResolve", err.Error())
+			conditions.SetCondition(&domainCR.Status.Conditions, "DomainResolved", conditions.ConditionFalse, "DomainResolveFailed", err.Error())
 			return err
 		}
 
-		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
-		if cerr := d.domainCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
-			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(domainCR, "DomainCacheFailed", cerr)
-			conditions.SetCondition(&domainCR.Status.Conditions, "DomainCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
-		}
-
 		log.Info("domain resolved successfully")
-		d.events.Normal(domainCR, "DomainResolve", "Domain specification resolved successfully")
 		conditions.SetCondition(&domainCR.Status.Conditions, "DomainResolved", conditions.ConditionTrue, "DomainSpecResolved", "Domain specification resolved successfully")
 
-		log.Info("domain cached successfully")
-		d.events.Normal(domainCR, "DomainCache", "Domain specification cached successfully")
-		conditions.SetCondition(&domainCR.Status.Conditions, "DomainCached", conditions.ConditionTrue, "DomainSpecCached", "Domain specification cached successfully")
+		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
+		if cerr := d.domainCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
+			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
+			conditions.SetCondition(&domainCR.Status.Conditions, "DomainCached", conditions.ConditionFalse, "DomainCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("domain cached successfully")
+			conditions.SetCondition(&domainCR.Status.Conditions, "DomainCached", conditions.ConditionTrue, "DomainSpecCached", "Domain specification cached successfully")
+		}
 
 		// Stage 2: Map, select backend, dispatch, and persist status.
 		// DomainService owns condition derivation and status persistence for

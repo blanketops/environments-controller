@@ -104,24 +104,22 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 		if err != nil {
 			log.Error(err, "build resolution failed")
 			d.events.FromError(buildCR, "BuildResolveFailed", err)
-			conditions.SetCondition(&buildCR.Status.Conditions, "BuildResolveFailed", conditions.ConditionFalse, "BuildResolve", err.Error())
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildResolved", conditions.ConditionFalse, "BuildResolveFailed", err.Error())
 			return err
 		}
 
-		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
-		if cerr := d.buildCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
-			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(buildCR, "BuildCacheFailed", cerr)
-			conditions.SetCondition(&buildCR.Status.Conditions, "BuildCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
-		}
-
 		log.Info("build resolved successfully")
-		d.events.Normal(buildCR, "BuildResolve", "Build specification resolved successfully")
 		conditions.SetCondition(&buildCR.Status.Conditions, "BuildResolved", conditions.ConditionTrue, "BuildSpecResolved", "Build specification resolved successfully")
 
-		log.Info("build cached successfully")
-		d.events.Normal(buildCR, "BuildCache", "Build specification cached successfully")
-		conditions.SetCondition(&buildCR.Status.Conditions, "BuildCached", conditions.ConditionTrue, "BuildSpecCached", "Build specification cached successfully")
+		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
+		if cerr := d.buildCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
+			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildCached", conditions.ConditionFalse, "BuildCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("build cached successfully")
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildCached", conditions.ConditionTrue, "BuildSpecCached", "Build specification cached successfully")
+		}
 
 		// Stage 2: Ensure prerequisites
 		log.Info("creating build prerequisites")
@@ -129,32 +127,32 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 			// Not a failure: the secrets have been requested and are not
 			// there yet. Nothing is dispatched; the Build is retried.
 			log.Info("build prerequisites pending", "reason", err.Error())
-			conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesCreated", conditions.ConditionFalse, "BuildPrerequisitesPending", err.Error())
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesReady", conditions.ConditionFalse, "BuildPrerequisitesPending", err.Error())
 			return err
 		} else if err != nil {
 			log.Error(err, "build prerequisites failed")
 			d.events.FromError(buildCR, "BuildPrerequisitesCreateFailed", err)
-			conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesCreateFailed", conditions.ConditionFalse, "build prerequisites failed, internal error", err.Error())
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesReady", conditions.ConditionFalse, "BuildPrerequisitesCreateFailed", err.Error())
 			return err
 		}
 
 		log.Info("build prerequisites created")
-		d.events.Normal(buildCR, "BuildPrerequisitesCreate", "All build prerequisites created successfully")
-		conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesCreated", conditions.ConditionTrue, "BuildPrerequisitesReady", "All build prerequisites satisfied")
+		d.events.Normal(buildCR, "BuildPrerequisitesReady", "All build prerequisites created successfully")
+		conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesReady", conditions.ConditionTrue, "BuildPrerequisitesReady", "All build prerequisites satisfied")
 
 		// Stage 3: Start build (intent only)
 		log.Info("starting build run")
 		if err := d.buildService.Reconcile(ctx, resolved); err != nil {
 			log.Error(err, "build run failed")
 			d.events.FromError(buildCR, "BuildFailed", err)
-			conditions.SetCondition(&buildCR.Status.Conditions, "BuildStart", conditions.ConditionFalse, "starting build run, internal error", err.Error())
+			conditions.SetCondition(&buildCR.Status.Conditions, "BuildStarted", conditions.ConditionFalse, "BuildStartFailed", err.Error())
 			return err
 		}
 
-		// 4. Build Execution started
+		// Stage 4: Build Execution started
 		log.Info("build run started")
 		d.events.Normal(buildCR, "BuildRunStarted", "Build run has started")
-		conditions.SetCondition(&buildCR.Status.Conditions, "BuildStart", conditions.ConditionTrue, "BuildRunStarted", "Build run has started")
+		conditions.SetCondition(&buildCR.Status.Conditions, "BuildStarted", conditions.ConditionTrue, "BuildRunStarted", "Build run has started")
 		log.Info("build domain handling complete")
 
 	case command.CmdDelete:
@@ -173,13 +171,13 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 			return err
 		}
 
-		// Tear down prerequisites the mediator created (secrets, SAs, RBAC).
-		// Remove what the provider created: the Shipwright Build and every
-		// BuildRun started for this Build. Nothing else removes the
-		// BuildRuns — Shipwright clears their owner references, so they are
-		// not garbage-collected with the Build — and one left behind is
-		// found again, already finished, by a Build re-created under the
-		// same name, which then never gets an image.
+		// Remove what the provider created first (the Shipwright Build and every
+		// BuildRun started for this Build) before tearing down prerequisites
+		// (secrets, SAs, RBAC) that may still be referenced by running builds.
+		// Nothing else removes the BuildRuns — Shipwright clears their owner
+		// references, so they are not garbage-collected with the Build — and one
+		// left behind is found again, already finished, by a Build re-created
+		// under the same name, which then never gets an image.
 		if err := d.buildService.Teardown(ctx, resolved); err != nil {
 			log.Error(err, "build teardown failed")
 			d.events.FromError(buildCR, "BuildTeardownFailed", err)

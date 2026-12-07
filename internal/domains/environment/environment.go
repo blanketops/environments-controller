@@ -22,10 +22,10 @@ resource specifications into validated contracts, and records reconciliation
 outcomes through conditions and events.
 
 Current stage:
-  - Resolves the environment contract (secretStore.provider required)
-  - Publishes resolved projection to cache
-  - Sets standard conditions
-  - On delete: tears down the ClusterSecretStore and ExternalSecrets
+- Resolves the environment contract (secretStore.provider required)
+- Publishes resolved projection to cache
+- Sets standard conditions
+- On delete: cascades child CR deletion, then tears down SecretStore and ExternalSecrets
 */
 package environment
 
@@ -113,24 +113,23 @@ func (d *EnvironmentDomain) Handle(ctx context.Context, cmd command.Command) err
 		if err != nil {
 			log.Error(err, "environment resolution failed")
 			d.events.FromError(environmentCR, "EnvironmentResolveFailed", err)
-			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentResolveFailed", conditions.ConditionFalse, "EnvironmentResolve", err.Error())
+			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentResolved", conditions.ConditionFalse, "EnvironmentResolveFailed", err.Error())
+			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentReady", conditions.ConditionFalse, "EnvironmentResolveFailed", err.Error())
 			return err
 		}
 
-		// ── Stage 1: Publish resolved contract to cache ───────────────────────
-		if cerr := d.environmentCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
-			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(environmentCR, "EnvironmentCacheFailed", cerr)
-			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
-		}
-
 		log.Info("environment resolved successfully")
-		d.events.Normal(environmentCR, "EnvironmentResolve", "Environment specification resolved successfully")
 		conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentResolved", conditions.ConditionTrue, "EnvironmentSpecResolved", "Environment specification resolved successfully")
 
-		log.Info("environment cached successfully")
-		d.events.Normal(environmentCR, "EnvironmentCache", "Environment specification cached successfully")
-		conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentCached", conditions.ConditionTrue, "EnvironmentSpecCached", "Environment specification cached successfully")
+		// ── Stage 1: Publish resolved contract to cache ───────────────────────
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
+		if cerr := d.environmentCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
+			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
+			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentCached", conditions.ConditionFalse, "EnvironmentCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("environment cached successfully")
+			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentCached", conditions.ConditionTrue, "EnvironmentSpecCached", "Environment specification cached successfully")
+		}
 
 		// ── Stage 2: Ready ────────────────────────────────────────────────────
 		// Secret store connection validation deferred — next phase.
@@ -144,7 +143,7 @@ func (d *EnvironmentDomain) Handle(ctx context.Context, cmd command.Command) err
 
 	case command.CmdDelete:
 		// ── Cascade: delete child CRs first (top-down ownership) ────────────
-		// Children are linked to this Environment by the
+		// Children are correlated to this Environment by the
 		// environments.blanketops.dev/name label, NOT by ownerReference (the
 		// GitHubEvent lives in a different namespace, which ownerReferences
 		// cannot cross). Delete them and HOLD the Environment finalizer until
@@ -165,17 +164,21 @@ func (d *EnvironmentDomain) Handle(ctx context.Context, cmd command.Command) err
 			return fmt.Errorf("%s", msg)
 		}
 
-		// ── Teardown: delete ClusterSecretStore and ExternalSecrets ─────────
+		// ── Teardown: delete SecretStore and ExternalSecrets ────────────────
 		// Only reached once every child is gone, so the secret store the
 		// children needed during their own teardown is still present while
 		// they run.
 		log.Info("tearing down environment secret store and external secrets")
 
-		// Resolve to get the provider and store name
 		resolved, err := environmentResolution.ResolveEnvironment(environmentCR)
 		if err != nil {
 			log.Error(err, "environment resolution failed during teardown")
-		} else if resolved != nil && resolved.Spec != nil && resolved.Spec.Contract != nil {
+			d.events.FromError(environmentCR, "EnvironmentTeardownResolveFailed", err)
+			conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionFalse, "EnvironmentTeardownResolveFailed", err.Error())
+			return err
+		}
+
+		if resolved != nil && resolved.Spec != nil && resolved.Spec.Contract != nil {
 			contract := resolved.Spec.Contract
 			provider := contract.SecretStore.Provider
 			storeName := contract.SecretStore.StoreName
@@ -212,23 +215,31 @@ func (d *EnvironmentDomain) Handle(ctx context.Context, cmd command.Command) err
 				nsStore.SetNamespace(environmentCR.Namespace)
 				if err := d.client.Delete(ctx, nsStore); err != nil && !errors.IsNotFound(err) {
 					log.Error(err, "failed to delete SecretStore", "store", storeName)
-				} else {
-					log.Info("deleted SecretStore", "store", storeName)
+					d.events.FromError(environmentCR, "EnvironmentTeardownFailed", err)
+					conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionFalse, "EnvironmentTeardownFailed", err.Error())
+					return err
 				}
+				log.Info("deleted SecretStore", "store", storeName)
 
 				// Delete ExternalSecrets in the environment namespace that belong to this environment
 				esList := &unstructured.UnstructuredList{}
 				esList.SetAPIVersion("external-secrets.io/v1")
 				esList.SetKind("ExternalSecret")
-				if err := d.client.List(ctx, esList, client.InNamespace(environmentCR.Namespace)); err == nil {
-					for _, es := range esList.Items {
-						if es.GetLabels()["blanketops.dev/domain"] == "environment" {
-							if err := d.client.Delete(ctx, &es); err != nil && !errors.IsNotFound(err) {
-								log.Error(err, "failed to delete ExternalSecret", "name", es.GetName())
-							} else {
-								log.Info("deleted ExternalSecret", "name", es.GetName())
-							}
+				if err := d.client.List(ctx, esList, client.InNamespace(environmentCR.Namespace)); err != nil {
+					log.Error(err, "failed to list ExternalSecrets during teardown")
+					d.events.FromError(environmentCR, "EnvironmentTeardownFailed", err)
+					conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionFalse, "EnvironmentTeardownFailed", err.Error())
+					return err
+				}
+				for _, es := range esList.Items {
+					if es.GetLabels()["blanketops.dev/domain"] == "environment" {
+						if err := d.client.Delete(ctx, &es); err != nil && !errors.IsNotFound(err) {
+							log.Error(err, "failed to delete ExternalSecret", "name", es.GetName())
+							d.events.FromError(environmentCR, "EnvironmentTeardownFailed", err)
+							conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionFalse, "EnvironmentTeardownFailed", err.Error())
+							return err
 						}
+						log.Info("deleted ExternalSecret", "name", es.GetName())
 					}
 				}
 			}
@@ -238,9 +249,9 @@ func (d *EnvironmentDomain) Handle(ctx context.Context, cmd command.Command) err
 		if cerr := d.environmentCache.Invalidate(ctx, nn); cerr != nil {
 			log.V(1).Info("projection invalidation failed", "error", cerr.Error())
 		}
-		log.Info("environment deletion marked")
-		d.events.Normal(environmentCR, "EnvironmentDeletion", "environment deleted")
-		conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionTrue, "EnvironmentMarkedDelete", "environment deleted")
+		log.Info("environment deletion complete")
+		d.events.Normal(environmentCR, "EnvironmentDeleted", "environment and owned resources cleaned up successfully")
+		conditions.SetCondition(&environmentCR.Status.Conditions, "EnvironmentDeleted", conditions.ConditionTrue, "EnvironmentCleanupComplete", "environment and owned resources cleaned up successfully")
 		log.Info("environment domain handling complete")
 	}
 

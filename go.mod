@@ -5,8 +5,8 @@ go 1.27.4
 require (
 	carvel.dev/kapp-controller v0.61.0
 	github.com/argoproj/argo-events v1.9.11
-	github.com/blanketops/environments v0.9.6
-	github.com/blanketops/environments-api v0.4.4
+	github.com/blanketops/environments v1.0.0
+	github.com/blanketops/environments-api v0.4.6
 	github.com/cert-manager/cert-manager v1.21.3
 	github.com/fluxcd/kustomize-controller/api v1.10.2
 	github.com/fluxcd/source-controller/api v1.10.2
@@ -35,7 +35,7 @@ require (
 	github.com/ProtonMail/go-crypto v1.1.6 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/blanketops/environments-contract v0.6.9 // indirect
+	github.com/blanketops/environments-contract v0.7.2 // indirect
 	github.com/blendle/zapdriver v1.3.1 // indirect
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
