@@ -48,7 +48,7 @@ New returns a new PackageDomain instance configured with the necessary dependenc
 func (d *PackageDomain) CanCreate(obj client.Object) bool
 ```
 
-CanCreate reports whether the supplied object can be processed as a Build create operation.
+CanCreate reports whether the supplied object can be processed as a Package create operation.
 
 <a name="PackageDomain.CanDelete"></a>
 ### func \(\*PackageDomain\) CanDelete
@@ -66,7 +66,7 @@ CanDelete reports whether the supplied object can be processed as a Package dele
 func (d *PackageDomain) CanUpdate(oldObj, newObj client.Object) bool
 ```
 
-CanUpdate reports whether the supplied update should trigger Build reconciliation by comparing the specifications of the old and new objects.
+CanUpdate reports whether the supplied update should trigger Package reconciliation by comparing the specifications of the old and new objects.
 
 <a name="PackageDomain.GVK"></a>
 ### func \(\*PackageDomain\) GVK
