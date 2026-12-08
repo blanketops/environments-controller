@@ -192,8 +192,9 @@ func TestGitRepositoryDomain_Handle_Create_ResolutionFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with empty contract = nil error, want error")
 	}
-	if status, ok := conditionStatus(repo.Status.Conditions, "GitRepositoryResolveFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("GitRepositoryResolveFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets GitRepositoryResolved=False with reason GitRepositoryResolveFailed
+	if status, ok := conditionStatus(repo.Status.Conditions, "GitRepositoryResolved"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("GitRepositoryResolved condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -205,8 +206,9 @@ func TestGitRepositoryDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with no owning Environment = nil error, want error")
 	}
-	if status, ok := conditionStatus(repo.Status.Conditions, "GitRepositoryPrerequisitesCreateFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("GitRepositoryPrerequisitesCreateFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets GitRepositoryPrerequisitesReady=False with reason GitRepositoryPrerequisitesCreateFailed
+	if status, ok := conditionStatus(repo.Status.Conditions, "GitRepositoryPrerequisitesReady"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("GitRepositoryPrerequisitesReady condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -219,7 +221,8 @@ func TestGitRepositoryDomain_Handle_Create_Succeeds(t *testing.T) {
 		t.Fatalf("Handle() = %v, want nil", err)
 	}
 
-	for _, condType := range []string{"GitRepositoryResolved", "GitRepositoryCached", "GitRepositoryPrerequisitesReady", "GitRepositoryStart"} {
+	// Domain sets: GitRepositoryResolved, GitRepositoryCached, GitRepositoryPrerequisitesReady, RepositoryReconciled, GitRepositoryReady
+	for _, condType := range []string{"GitRepositoryResolved", "GitRepositoryCached", "GitRepositoryPrerequisitesReady", "RepositoryReconciled", "GitRepositoryReady"} {
 		if status, ok := conditionStatus(repo.Status.Conditions, condType); !ok || status != metav1.ConditionTrue {
 			t.Errorf("%s condition = (%v, found=%v), want (True, true)", condType, status, ok)
 		}

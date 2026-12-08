@@ -198,8 +198,9 @@ func TestGitHubEventDomain_Handle_Create_ResolutionFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with empty contract = nil error, want error")
 	}
-	if status, ok := conditionStatus(gh.Status.Conditions, "GitHubEventResolveFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("GitHubEventResolveFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets GitHubEventResolved=False with reason GitHubEventResolveFailed
+	if status, ok := conditionStatus(gh.Status.Conditions, "GitHubEventResolved"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("GitHubEventResolved condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -211,8 +212,9 @@ func TestGitHubEventDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with no owning Environment = nil error, want error")
 	}
-	if status, ok := conditionStatus(gh.Status.Conditions, "GitHubEventPrerequisitesCreateFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("GitHubEventPrerequisitesCreateFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets GitHubEventPrerequisitesReady=False with reason GitHubEventPrerequisitesCreateFailed
+	if status, ok := conditionStatus(gh.Status.Conditions, "GitHubEventPrerequisitesReady"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("GitHubEventPrerequisitesReady condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -225,7 +227,8 @@ func TestGitHubEventDomain_Handle_Create_Succeeds(t *testing.T) {
 		t.Fatalf("Handle() = %v, want nil", err)
 	}
 
-	for _, condType := range []string{"GitHubEventResolved", "GitHubEventCached", "GitHubEventPrerequisitesCreated", "GitHubEventOrganized"} {
+	// Domain sets: GitHubEventResolved, GitHubEventCached, GitHubEventPrerequisitesReady, GitHubEventReady
+	for _, condType := range []string{"GitHubEventResolved", "GitHubEventCached", "GitHubEventPrerequisitesReady", "GitHubEventReady"} {
 		if status, ok := conditionStatus(gh.Status.Conditions, condType); !ok || status != metav1.ConditionTrue {
 			t.Errorf("%s condition = (%v, found=%v), want (True, true)", condType, status, ok)
 		}

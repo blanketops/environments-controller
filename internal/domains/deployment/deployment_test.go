@@ -224,8 +224,9 @@ func TestDeployDomain_Handle_Create_ResolutionFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with empty contract = nil error, want error")
 	}
-	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentResolveFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("DeploymentResolveFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets DeploymentResolved=False with reason DeploymentResolveFailed
+	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentResolved"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("DeploymentResolved condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -237,8 +238,9 @@ func TestDeployDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with no owning Environment = nil error, want error")
 	}
-	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentPrerequisitesCreateFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("DeploymentPrerequisitesCreateFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets DeploymentPrerequisitesReady=False with reason DeploymentPrerequisitesCreateFailed
+	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentPrerequisitesReady"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("DeploymentPrerequisitesReady condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -251,12 +253,13 @@ func TestDeployDomain_Handle_Create_ServiceUnitMissing(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with unresolvable ServiceUnit = nil error, want error")
 	}
-	if status, ok := conditionStatus(depl.Status.Conditions, "ServiceUnitResolved"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("ServiceUnitResolved condition = (%v, found=%v), want (False, true)", status, ok)
+	if status, ok := conditionStatus(depl.Status.Conditions, "ServiceUnitsResolved"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("ServiceUnitsResolved condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 	// Prerequisites must have succeeded before service-unit resolution ran.
-	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentPrerequisitesCreated"); !ok || status != metav1.ConditionTrue {
-		t.Errorf("DeploymentPrerequisitesCreated condition = (%v, found=%v), want (True, true)", status, ok)
+	// Domain sets DeploymentPrerequisitesReady=True with reason DeploymentPrerequisitesReady
+	if status, ok := conditionStatus(depl.Status.Conditions, "DeploymentPrerequisitesReady"); !ok || status != metav1.ConditionTrue {
+		t.Errorf("DeploymentPrerequisitesReady condition = (%v, found=%v), want (True, true)", status, ok)
 	}
 }
 
