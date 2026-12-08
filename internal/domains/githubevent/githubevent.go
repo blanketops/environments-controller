@@ -93,57 +93,56 @@ func (d *GitHubEventDomain) Handle(ctx context.Context, cmd command.Command) err
 	switch cmd.Type {
 	case command.CmdCreate, command.CmdUpdate:
 
-		// 0. Resolve GitHubEvent contract ONCE
+		// Stage 0: Resolve GitHubEvent contract
 		log.Info("resolving githubevent contract")
 		resolved, err := githubEventResolution.ResolveGitHubEvent(githubeventCR)
 		if err != nil {
 			log.Error(err, "githubevent resolution failed")
 			d.events.FromError(githubeventCR, "GitHubEventResolveFailed", err)
-			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventResolveFailed", conditions.ConditionFalse, "GitHubEventResolve", err.Error())
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventResolved", conditions.ConditionFalse, "GitHubEventResolveFailed", err.Error())
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventReady", conditions.ConditionFalse, "GitHubEventResolveFailed", err.Error())
 			return err
 		}
 
+		log.Info("githubevent resolved successfully")
+		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventResolved", conditions.ConditionTrue, "GitHubEventSpecResolved", "GitHubEvent specification resolved successfully")
+
 		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
 		if cerr := d.githubEventCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
 			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(githubeventCR, "GitHubEventCacheFailed", cerr)
-			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventCached", conditions.ConditionFalse, "GitHubEventCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("githubevent cached successfully")
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventCached", conditions.ConditionTrue, "GitHubEventSpecCached", "GitHubEvent specification cached successfully")
 		}
 
-		log.Info("githubevent resolved successfully")
-		d.events.Normal(githubeventCR, "GitHubEventResolve", "GitHubEvent specification resolved successfully")
-		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventResolved", conditions.ConditionTrue, "GitHubEventResolved", "GitHubEvent specification resolved successfully")
-
-		log.Info("githubevent cached successfully")
-		d.events.Normal(githubeventCR, "GitHubEventCache", "GitHubEvent specification cached successfully")
-		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventCached", conditions.ConditionTrue, "GitHubEventSpecCached", "GitHubEvent specification cached successfully")
-
-		// 2. Ensure prerequisites (secrets, webhooks, etc.)
-		log.Info("create githubevent prerequisites")
+		// Stage 2: Ensure prerequisites (secrets, SAs, RBAC)
+		log.Info("creating githubevent prerequisites")
 		if err := d.githubEventMediator.EnsurePrerequisites(ctx, resolved); err != nil {
 			log.Error(err, "githubevent prerequisites failed")
 			d.events.FromError(githubeventCR, "GitHubEventPrerequisitesCreateFailed", err)
-			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventPrerequisitesCreateFailed", conditions.ConditionFalse, "GitHubEventPrerequisitesFailed", err.Error())
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventPrerequisitesReady", conditions.ConditionFalse, "GitHubEventPrerequisitesCreateFailed", err.Error())
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventReady", conditions.ConditionFalse, "GitHubEventPrerequisitesCreateFailed", err.Error())
 			return err
 		}
 
 		log.Info("githubevent prerequisites created")
-		d.events.Normal(githubeventCR, "GitHubEventPrerequisitesCreate", "All githubevent prerequisites created successfully")
-		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventPrerequisitesCreated", conditions.ConditionTrue, "GitHubEventPrerequisitesReady", "All prerequisites created successfully")
+		d.events.Normal(githubeventCR, "GitHubEventPrerequisitesReady", "All GitHubEvent prerequisites satisfied")
+		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventPrerequisitesReady", conditions.ConditionTrue, "GitHubEventPrerequisitesReady", "All prerequisites created successfully")
 
-		// 3. Domain application logic
+		// Stage 3: Reconcile Argo Events Sensor
 		log.Info("triggering githubevent execution")
 		if err := d.githubEventService.Reconcile(ctx, resolved); err != nil {
 			log.Error(err, "triggering githubevent failed")
-			d.events.FromError(githubeventCR, "GitHubEventRejected", err)
-			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventOrganized", conditions.ConditionFalse, "GitHubEventRejected", err.Error())
+			d.events.FromError(githubeventCR, "GitHubEventReconcileFailed", err)
+			conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventReady", conditions.ConditionFalse, "GitHubEventReconcileFailed", err.Error())
 			return err
 		}
 
-		// 4. Execution requested
-		log.Info("githubevent execution requested")
-		d.events.Normal(githubeventCR, "GitHubEventOrganized", "GitHubEvent organization process  has started")
-		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventOrganized", conditions.ConditionTrue, "GitHubEventOrganized", "GitHubEvent organization has started")
+		log.Info("githubevent sensor reconciled")
+		d.events.Normal(githubeventCR, "GitHubEventReady", "GitHubEvent sensor reconciled")
+		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventReady", conditions.ConditionTrue, "GitHubEventReady", "GitHubEvent sensor reconciled successfully")
 		log.Info("githubevent domain handling complete")
 
 	case command.CmdDelete:
@@ -188,8 +187,8 @@ func (d *GitHubEventDomain) Handle(ctx context.Context, cmd command.Command) err
 		}
 
 		log.Info("githubevent teardown complete")
-		d.events.Normal(githubeventCR, "GitHubEventDeleted", "githubevent and owned resources cleaned up successfully")
-		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventDeleted", conditions.ConditionTrue, "GitHubEventCleanupComplete", "githubevent and owned resources cleaned up successfully")
+		d.events.Normal(githubeventCR, "GitHubEventDeleted", "GitHubEvent and owned resources cleaned up successfully")
+		conditions.SetCondition(&githubeventCR.Status.Conditions, "GitHubEventDeleted", conditions.ConditionTrue, "GitHubEventCleanupComplete", "GitHubEvent and owned resources cleaned up successfully")
 	}
 	return nil
 }

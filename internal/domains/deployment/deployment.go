@@ -53,6 +53,7 @@ type DeployDomain struct {
 
 	// deployService handles business logic for deployment operations.
 	deployService *deployapp.DeploymentService
+
 	// deploymentCache provides generation-scoped, field-level caching for
 	// Deployment resources. Advisory only: misses and errors fall through
 	// to full computation; correctness never depends on a hit.
@@ -63,8 +64,10 @@ type DeployDomain struct {
 	// Deployment). Truth comes from here; the projection cache never
 	// serves cross-CR reads.
 	reader client.Reader
+
 	// events handles logging of Kubernetes events.
 	events *events.EventRecorder
+
 	// log is the logger instance for this domain.
 	log logr.Logger
 }
@@ -95,7 +98,7 @@ func (d *DeployDomain) Handle(ctx context.Context, cmd command.Command) error {
 	}
 
 	log := d.log.WithValues("domain", "deployment", "name", deploymentCR.Name, "namespace", deploymentCR.Namespace)
-	d.log.Info("handling deployment command", "type", cmd.Type)
+	log.Info("handling deployment command", "type", cmd.Type)
 
 	nn := client.ObjectKeyFromObject(deploymentCR)
 	gen := deploymentCR.GetGeneration()
@@ -109,56 +112,54 @@ func (d *DeployDomain) Handle(ctx context.Context, cmd command.Command) error {
 		if err != nil {
 			log.Error(err, "deployment resolution failed")
 			d.events.FromError(deploymentCR, "DeploymentResolveFailed", err)
-			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentResolveFailed", conditions.ConditionFalse, "DeploymentResolve", err.Error())
+			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentResolved", conditions.ConditionFalse, "DeploymentResolveFailed", err.Error())
 			return err
 		}
 
+		log.Info("deployment resolved successfully")
+		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentResolved", conditions.ConditionTrue, "DeploymentSpecResolved", "Deployment specification resolved successfully")
+
 		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
 		if cerr := d.deploymentCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
 			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(deploymentCR, "DeploymentCacheFailed", cerr)
-			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
+			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentCached", conditions.ConditionFalse, "DeploymentCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("deployment cached successfully")
+			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentCached", conditions.ConditionTrue, "DeploymentSpecCached", "Deployment specification cached successfully")
 		}
-
-		log.Info("deployment resolved successfully")
-		d.events.Normal(deploymentCR, "DeploymentResolved", "Deployment specification resolved successfully")
-		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentResolved", conditions.ConditionTrue, "Resolved", "Deployment specification resolved successfully")
-
-		log.Info("deployment cached successfully")
-		d.events.Normal(deploymentCR, "DeploymentCache", "Deployment specification cached successfully")
-		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentCached", conditions.ConditionTrue, "DeploymentSpecCached", "Deployment specification cached successfully")
 
 		// Stage 2: Ensure prerequisites
 		log.Info("creating deployment prerequisites")
 		if err := d.deploymentMediator.EnsurePrerequisites(ctx, resolved); err != nil {
 			log.Error(err, "deployment prerequisites failed")
 			d.events.FromError(deploymentCR, "DeploymentPrerequisitesCreateFailed", err)
-			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentPrerequisitesCreateFailed", conditions.ConditionFalse, "DeploymentPrerequisitesCreateFailed", err.Error())
+			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentPrerequisitesReady", conditions.ConditionFalse, "DeploymentPrerequisitesCreateFailed", err.Error())
 			return err
 		}
 
 		log.Info("deployment prerequisites ensured")
-		d.events.Normal(deploymentCR, "DeploymentPrerequisitesCreated", "All deployment prerequisites created successfully")
-		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentPrerequisitesCreated", conditions.ConditionTrue, "DeploymentPrerequisitesCreated", "All deployment prerequisites satisfied")
+		d.events.Normal(deploymentCR, "DeploymentPrerequisitesReady", "All deployment prerequisites created successfully")
+		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentPrerequisitesReady", conditions.ConditionTrue, "DeploymentPrerequisitesReady", "All deployment prerequisites satisfied")
 
-		// 3. RESOLVE SERVICE UNITS (AUTHORITATIVE)
-		log.Info("triggering resolve serviceunits")
+		// Stage 3: Resolve ServiceUnits (authoritative)
+		log.Info("resolving serviceunits")
 		serviceUnits, err := d.resolveServiceUnits(ctx, resolved)
 		if err != nil {
 			log.Error(err, "resolve serviceunits failed")
 			d.events.FromError(deploymentCR, "ServiceUnitResolutionFailed", err)
-			conditions.SetCondition(&deploymentCR.Status.Conditions, "ServiceUnitResolved", conditions.ConditionFalse, "ServiceUnitResolveFailed", err.Error())
+			conditions.SetCondition(&deploymentCR.Status.Conditions, "ServiceUnitsResolved", conditions.ConditionFalse, "ServiceUnitResolveFailed", err.Error())
 			// Nothing was deployed this pass. A success left by an earlier
 			// pass no longer describes the Deployment.
 			conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentSucceeded", conditions.ConditionFalse, "ServiceUnitResolveFailed", err.Error())
 			return err
 		}
 
-		log.Info("serviceunit resolved successfully")
-		d.events.Normal(deploymentCR, "ServiceUnitResolved", "ServiceUnit specification resolved successfully")
-		conditions.SetCondition(&deploymentCR.Status.Conditions, "ServiceUnitResolved", conditions.ConditionTrue, "Resolved", "ServiceUnit specification resolved successfully")
+		log.Info("serviceunits resolved successfully")
+		d.events.Normal(deploymentCR, "ServiceUnitsResolved", "ServiceUnit specifications resolved successfully")
+		conditions.SetCondition(&deploymentCR.Status.Conditions, "ServiceUnitsResolved", conditions.ConditionTrue, "ServiceUnitsResolved", "ServiceUnit specifications resolved successfully")
 
-		// 4. EXECUTE DEPLOYMENT (OPTIONAL)
+		// Stage 4: Execute deployment (optional)
 		log.Info("triggering deployment of serviceunit(s)")
 		if d.deployService != nil {
 			if err := d.deployService.Reconcile(ctx, resolved, serviceUnits, d.log); err != nil {
@@ -169,8 +170,8 @@ func (d *DeployDomain) Handle(ctx context.Context, cmd command.Command) error {
 			}
 		}
 
-		log.Info("serviceunit resolved successfully")
-		d.events.Info(deploymentCR, "DeploymentSucceeded", "deployment reconciliation completed successfully")
+		log.Info("deployment reconciliation completed successfully")
+		d.events.Normal(deploymentCR, "DeploymentSucceeded", "deployment reconciliation completed successfully")
 		conditions.SetCondition(&deploymentCR.Status.Conditions, "DeploymentSucceeded", conditions.ConditionTrue, "DeploymentSucceeded", "Deployment trigger completed successfully")
 
 	case command.CmdDelete:
@@ -179,7 +180,7 @@ func (d *DeployDomain) Handle(ctx context.Context, cmd command.Command) error {
 		// controller to remove the finalizer and let K8s finish
 		// deleting the object. Any error here keeps the finalizer
 		// in place and the controller will retry on next reconcile.
-		log.Info("build teardown requested")
+		log.Info("deployment teardown requested")
 
 		resolved, err := deploymentResolution.ResolveDeployment(deploymentCR)
 		if err != nil {

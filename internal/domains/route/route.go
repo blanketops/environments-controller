@@ -103,24 +103,22 @@ func (d *RouteDomain) Handle(ctx context.Context, cmd command.Command) error {
 		if err != nil {
 			log.Error(err, "route resolution failed")
 			d.events.FromError(routeCR, "RouteResolveFailed", err)
-			conditions.SetCondition(&routeCR.Status.Conditions, "RouteResolveFailed", conditions.ConditionFalse, "RouteResolve", err.Error())
+			conditions.SetCondition(&routeCR.Status.Conditions, "RouteResolved", conditions.ConditionFalse, "RouteResolveFailed", err.Error())
 			return err
 		}
 
-		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
-		if cerr := d.routeCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
-			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(routeCR, "RouteCacheFailed", cerr)
-			conditions.SetCondition(&routeCR.Status.Conditions, "RouteCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
-		}
-
 		log.Info("route resolved successfully")
-		d.events.Normal(routeCR, "RouteResolve", "Route specification resolved successfully")
 		conditions.SetCondition(&routeCR.Status.Conditions, "RouteResolved", conditions.ConditionTrue, "RouteSpecResolved", "Route specification resolved successfully")
 
-		log.Info("route cached successfully")
-		d.events.Normal(routeCR, "RouteCache", "Route specification cached successfully")
-		conditions.SetCondition(&routeCR.Status.Conditions, "RouteCached", conditions.ConditionTrue, "RouteSpecCached", "Route specification cached successfully")
+		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
+		if cerr := d.routeCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
+			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
+			conditions.SetCondition(&routeCR.Status.Conditions, "RouteCached", conditions.ConditionFalse, "RouteCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("route cached successfully")
+			conditions.SetCondition(&routeCR.Status.Conditions, "RouteCached", conditions.ConditionTrue, "RouteSpecCached", "Route specification cached successfully")
+		}
 
 		// Stage 2: Map, select backend, dispatch, and persist status.
 		// RouteService owns condition derivation and status persistence for

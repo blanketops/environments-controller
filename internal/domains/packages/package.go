@@ -107,70 +107,68 @@ func (d *PackageDomain) Handle(ctx context.Context, cmd command.Command) error {
 		if err != nil {
 			log.Error(err, "package resolution failed")
 			d.events.FromError(packageCR, "PackageResolveFailed", err)
-			conditions.SetCondition(&packageCR.Status.Conditions, "PackageResolved", conditions.ConditionFalse, "InvalidSpec", err.Error())
+			conditions.SetCondition(&packageCR.Status.Conditions, "PackageResolved", conditions.ConditionFalse, "PackageResolveFailed", err.Error())
 			return err
 		}
 
+		log.Info("package resolved successfully")
+		conditions.SetCondition(&packageCR.Status.Conditions, "PackageResolved", conditions.ConditionTrue, "PackageSpecResolved", "Package specification resolved successfully")
+
 		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
 		if cerr := d.packageCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
 			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(packageCR, "PackageCacheFailed", cerr)
-			conditions.SetCondition(&packageCR.Status.Conditions, "PackageCacheFailed", conditions.ConditionFalse, "resolved projection publish incomplete", cerr.Error())
+			conditions.SetCondition(&packageCR.Status.Conditions, "PackageCached", conditions.ConditionFalse, "PackageCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("package cached successfully")
+			conditions.SetCondition(&packageCR.Status.Conditions, "PackageCached", conditions.ConditionTrue, "PackageSpecCached", "Package specification cached successfully")
 		}
 
-		log.Info("package resolved successfully")
-		d.events.Normal(packageCR, "PackageResolved", "Package specification resolved successfully")
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackageResolved", conditions.ConditionTrue, "Resolved", "Package specification resolved successfully")
-
-		log.Info("package cached successfully")
-		d.events.Normal(packageCR, "PackageCached", "Package specification cached successfully")
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackageCached", conditions.ConditionTrue, "PackageSpecCached", "Package specification cached successfully")
-
-		// 2. Ensure prerequisites (secrets, repos, identity)
+		// Stage 2: Ensure prerequisites (secrets, repos, identity)
 		log.Info("creating package prerequisites")
 		if err := d.packageMediator.EnsurePrerequisites(ctx, resolved); err != nil {
 			log.Error(err, "package prerequisites failed")
 			d.events.FromError(packageCR, "PackagePrerequisitesCreateFailed", err)
-			conditions.SetCondition(&packageCR.Status.Conditions, "PackagePrerequisitesCreateFailed", conditions.ConditionFalse, "package prerequisites failed, internal error", err.Error())
+			conditions.SetCondition(&packageCR.Status.Conditions, "PackagePrerequisitesReady", conditions.ConditionFalse, "PackagePrerequisitesCreateFailed", err.Error())
 			return err
 		}
 
 		log.Info("package prerequisites created")
-		d.events.Normal(packageCR, "PackagePrerequisitesCreated", "All package prerequisites created successfully")
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackagePrerequisitesCreated", conditions.ConditionTrue, "PackagePrerequisitesReady", "All package prerequisites satisfied")
+		d.events.Normal(packageCR, "PackagePrerequisitesReady", "All package prerequisites satisfied")
+		conditions.SetCondition(&packageCR.Status.Conditions, "PackagePrerequisitesReady", conditions.ConditionTrue, "PackagePrerequisitesReady", "All package prerequisites satisfied")
 
-		// 3. Build execution intent (INTENT ONLY)
+		// Stage 3: Build execution intent (INTENT ONLY)
 		log.Info("build package intent execution")
 		intent, err := pkgIntent.BuildPackageIntent(resolved)
 		if err != nil {
 			log.Error(err, "package intent build execution failed")
-			d.events.FromError(packageCR, "PackageIntentBuildExecutionFailed", err)
+			d.events.FromError(packageCR, "PackageIntentBuildFailed", err)
 			conditions.SetCondition(&packageCR.Status.Conditions, "PackageIntentBuilt", conditions.ConditionFalse, "PackageIntentBuildFailed", err.Error())
 			return err
 		}
 
 		log.Info("package intent execution completed")
-		d.events.Normal(packageCR, "PackageIntentBuildComplete", "Package intent built successfully")
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackageIntentBuilt", conditions.ConditionTrue, "PackageBuildIntentReady", "Package intent build execution completed successfully")
+		conditions.SetCondition(&packageCR.Status.Conditions, "PackageIntentBuilt", conditions.ConditionTrue, "PackageIntentBuilt", "Package intent build execution completed successfully")
 
-		// 4. Trigger execution (authoritative service)
+		// Stage 4: Trigger execution (authoritative service)
 		log.Info("triggering package execution")
 		if err := d.packageService.Reconcile(ctx, resolved, intent); err != nil {
 			log.Error(err, "package triggering failed")
 			d.events.FromError(packageCR, "PackageTriggerFailed", err)
-			conditions.SetCondition(&packageCR.Status.Conditions, "PackageTriggered", conditions.ConditionFalse, "TriggerFailed", err.Error())
+			conditions.SetCondition(&packageCR.Status.Conditions, "PackageTriggered", conditions.ConditionFalse, "PackageTriggerFailed", err.Error())
 			return err
 		}
 
-		// 5. Execution requested (NOT completed)
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackageTriggered", conditions.ConditionTrue, "ExecutionRequested", "Package execution has been requested")
+		// Stage 5: Execution requested (NOT completed)
+		log.Info("package execution requested")
 		d.events.Normal(packageCR, "PackageTriggered", "Package execution has been requested")
+		conditions.SetCondition(&packageCR.Status.Conditions, "PackageTriggered", conditions.ConditionTrue, "ExecutionRequested", "Package execution has been requested")
 
 	case command.CmdDelete:
 		// Real teardown, gated by the finalizer at the controller level.
-		// Handle() must return nil ONLY if it is safe for the controller to
-		// remove the finalizer. Any error keeps the finalizer in place and
-		// the controller retries on the next reconcile.
+		// Handle() must return nil ONLY if it is safe for the
+		// controller to remove the finalizer. Any error keeps the finalizer
+		// in place and the controller retries on the next reconcile.
 		log.Info("package teardown requested")
 
 		// Remove what the provider created. This needs only the Package's
@@ -210,21 +208,21 @@ func (d *PackageDomain) Handle(ctx context.Context, cmd command.Command) error {
 		}
 
 		log.Info("package teardown complete")
-		d.events.Normal(packageCR, "PackageDeleted", "package and owned resources cleaned up successfully")
-		conditions.SetCondition(&packageCR.Status.Conditions, "PackageDeleted", conditions.ConditionTrue, "PackageCleanupComplete", "package and owned resources cleaned up successfully")
+		d.events.Normal(packageCR, "PackageDeleted", "Package and owned resources cleaned up successfully")
+		conditions.SetCondition(&packageCR.Status.Conditions, "PackageDeleted", conditions.ConditionTrue, "PackageCleanupComplete", "Package and owned resources cleaned up successfully")
 	}
 	return nil
 }
 
 // Predicate hooks
 
-// CanCreate reports whether the supplied object can be processed as a Build create operation.
+// CanCreate reports whether the supplied object can be processed as a Package create operation.
 func (d *PackageDomain) CanCreate(obj client.Object) bool {
 	_, ok := obj.(*environmentv1.Package)
 	return ok
 }
 
-// CanUpdate reports whether the supplied update should trigger Build reconciliation
+// CanUpdate reports whether the supplied update should trigger Package reconciliation
 // by comparing the specifications of the old and new objects.
 func (d *PackageDomain) CanUpdate(oldObj, newObj client.Object) bool {
 
