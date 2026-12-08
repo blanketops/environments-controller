@@ -1,3 +1,18 @@
+## [0.7.3] - 2026-12-08
+
+### 🧪 Testing
+
+- *(domain)* Update domain tests to conform to updated conditions and events
+
+### ⚙️ Miscellaneous Tasks
+
+- Sync develop with main after release/v0.7.1
+- Switch to ubuntu-latest runners for reliable test execution
+
+### 💼 Other
+
+- *(mod)* Update, and ci self-hosted to
+- Merge release/v0.7.3 into main
 ## [0.7.1] - 2026-12-08
 
 ### 📚 Documentation
@@ -6,11 +21,16 @@
 
 ### ⚙️ Miscellaneous Tasks
 
-- Sync develop with main after release/v0.7.0
+- *(release)* Update changelog for v0.7.1 (#326)
 
 ### 💼 Other
 
 - Merge release/v0.7.1 into main
+## [0.7.2] - 2026-12-07
+
+### ⚙️ Miscellaneous Tasks
+
+- Sync develop with main after release/v0.7.0
 ## [0.7.0] - 2026-12-01
 
 ### 🚀 Features
