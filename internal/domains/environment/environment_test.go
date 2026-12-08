@@ -150,8 +150,9 @@ func TestEnvironmentDomain_Handle_Create_ResolutionFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with empty contract = nil error, want error")
 	}
-	if status, ok := conditionStatus(env.Status.Conditions, "EnvironmentResolveFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("EnvironmentResolveFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets EnvironmentResolved=False with reason EnvironmentResolveFailed
+	if status, ok := conditionStatus(env.Status.Conditions, "EnvironmentResolved"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("EnvironmentResolved condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 

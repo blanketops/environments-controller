@@ -217,8 +217,9 @@ func TestPackageDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 	if err == nil {
 		t.Fatal("Handle() with no owning Environment = nil error, want error")
 	}
-	if status, ok := conditionStatus(pkg.Status.Conditions, "PackagePrerequisitesCreateFailed"); !ok || status != metav1.ConditionFalse {
-		t.Errorf("PackagePrerequisitesCreateFailed condition = (%v, found=%v), want (False, true)", status, ok)
+	// Domain sets PackagePrerequisitesReady=False with reason PackagePrerequisitesCreateFailed
+	if status, ok := conditionStatus(pkg.Status.Conditions, "PackagePrerequisitesReady"); !ok || status != metav1.ConditionFalse {
+		t.Errorf("PackagePrerequisitesReady condition = (%v, found=%v), want (False, true)", status, ok)
 	}
 }
 
@@ -231,7 +232,8 @@ func TestPackageDomain_Handle_Create_Succeeds(t *testing.T) {
 		t.Fatalf("Handle() = %v, want nil", err)
 	}
 
-	for _, condType := range []string{"PackageResolved", "PackageCached", "PackagePrerequisitesCreated", "PackageIntentBuilt", "PackageTriggered"} {
+	// Domain sets: PackageResolved, PackageCached, PackagePrerequisitesReady, PackageIntentBuilt, PackageTriggered
+	for _, condType := range []string{"PackageResolved", "PackageCached", "PackagePrerequisitesReady", "PackageIntentBuilt", "PackageTriggered"} {
 		if status, ok := conditionStatus(pkg.Status.Conditions, condType); !ok || status != metav1.ConditionTrue {
 			t.Errorf("%s condition = (%v, found=%v), want (True, true)", condType, status, ok)
 		}

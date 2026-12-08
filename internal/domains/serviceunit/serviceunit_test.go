@@ -276,8 +276,9 @@ func TestServiceUnitDomain_Handle_BuildType_BuildCannotBeUsed(t *testing.T) {
 			if status, ok := conditionStatus(su.Status.Conditions, "ServiceUnitPrerequisitesReady"); !ok || status != metav1.ConditionFalse {
 				t.Errorf("ServiceUnitPrerequisitesReady = (%v, found=%v), want (False, true)", status, ok)
 			}
-			if _, ok := conditionStatus(su.Status.Conditions, "ServiceUnitReady"); ok {
-				t.Error("ServiceUnitReady must not be set when the prerequisites failed")
+			// Domain sets ServiceUnitReady=False when prerequisites fail (not absent)
+			if status, ok := conditionStatus(su.Status.Conditions, "ServiceUnitReady"); !ok || status != metav1.ConditionFalse {
+				t.Errorf("ServiceUnitReady = (%v, found=%v), want (False, true)", status, ok)
 			}
 		})
 	}

@@ -170,7 +170,7 @@ func TestPackageReconciler_AddsFinalizerThenReconciles(t *testing.T) {
 		t.Errorf("%d ExternalSecrets, want 2", got)
 	}
 	p, _ = getPackage(t, c)
-	for _, condType := range []string{"PackageResolved", "PackagePrerequisitesCreated", "PackageIntentBuilt", "PackageTriggered"} {
+	for _, condType := range []string{"PackageResolved", "PackagePrerequisitesReady", "PackageIntentBuilt", "PackageTriggered"} {
 		if !apimeta.IsStatusConditionTrue(p.Status.Conditions, condType) {
 			t.Errorf("%s is not True: %+v", condType, p.Status.Conditions)
 		}
@@ -196,7 +196,7 @@ func TestPackageReconciler_FailureIsRecordedOnThePackage(t *testing.T) {
 		{
 			name:      "environment missing",
 			objs:      []client.Object{newPackage(validPackageContract())},
-			condition: "PackagePrerequisitesCreateFailed",
+			condition: "PackagePrerequisitesReady",
 		},
 	}
 	for _, tt := range tests {

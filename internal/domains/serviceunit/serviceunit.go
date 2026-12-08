@@ -98,14 +98,14 @@ func (d *ServiceUnitDomain) Handle(ctx context.Context, cmd command.Command) err
 
 		log.Error(err, "serviceunit resolution failed")
 		d.events.FromError(su, "ServiceUnitResolveFailed", err)
-		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitResolved", conditions.ConditionFalse, "InvalidSpec", err.Error())
+		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitResolved", conditions.ConditionFalse, "ServiceUnitResolveFailed", err.Error())
+		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitReady", conditions.ConditionFalse, "ServiceUnitResolveFailed", err.Error())
 
 		return err
 	}
 
 	log.Info("serviceunit resolved successfully")
-	d.events.Normal(su, "ServiceUnitResolved", "ServiceUnit specification resolved successfully")
-	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitResolved", conditions.ConditionTrue, "Resolved", "ServiceUnit specification resolved successfully")
+	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitResolved", conditions.ConditionTrue, "ServiceUnitSpecResolved", "ServiceUnit specification resolved successfully")
 
 	// Stage 2: Ensure prerequisites
 
@@ -115,14 +115,14 @@ func (d *ServiceUnitDomain) Handle(ctx context.Context, cmd command.Command) err
 
 		log.Error(err, "serviceunit prerequisites failed")
 		d.events.FromError(su, "ServiceUnitPrerequisitesFailed", err)
-		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitPrerequisitesReady", conditions.ConditionFalse, "PrerequisitesFailed", err.Error())
+		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitPrerequisitesReady", conditions.ConditionFalse, "ServiceUnitPrerequisitesFailed", err.Error())
+		conditions.SetCondition(&su.Status.Conditions, "ServiceUnitReady", conditions.ConditionFalse, "ServiceUnitPrerequisitesFailed", err.Error())
 
 		return err
 	}
 
 	log.Info("serviceunit prerequisites ensured")
-	d.events.Normal(su, "ServiceUnitPrerequisitesReady", "All ServiceUnit prerequisites created successfully")
-	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitPrerequisitesReady", conditions.ConditionTrue, "PrerequisitesReady", "All prerequisites created successfully")
+	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitPrerequisitesReady", conditions.ConditionTrue, "ServiceUnitPrerequisitesReady", "All prerequisites created successfully")
 
 	// Stage 3: Execute intent
 
@@ -159,7 +159,7 @@ func (d *ServiceUnitDomain) Handle(ctx context.Context, cmd command.Command) err
 	msg := "ServiceUnit successfully reconciled with image " + resolved.Spec.Image
 	d.events.Normal(su, "ServiceUnitReady", "ServiceUnit successfully reconciled with image %s", resolved.Spec.Image)
 
-	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitReady", conditions.ConditionTrue, "Ready", msg)
+	conditions.SetCondition(&su.Status.Conditions, "ServiceUnitReady", conditions.ConditionTrue, "ServiceUnitReady", msg)
 
 	log.Info("serviceunit domain handling complete")
 

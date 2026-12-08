@@ -241,12 +241,10 @@ func TestBuildDomain_Handle_Create_ResolutionFailure(t *testing.T) {
 		t.Fatal("Handle() with empty contract = nil error, want error")
 	}
 
-	status, ok := conditionStatus(buildCR.Status.Conditions, "BuildResolveFailed")
-	if !ok {
-		t.Fatal("expected BuildResolveFailed condition to be set")
-	}
-	if status != metav1.ConditionFalse {
-		t.Errorf("BuildResolveFailed condition status = %v, want %v", status, metav1.ConditionFalse)
+	// Domain sets BuildResolved=False with reason BuildResolveFailed
+	status, ok := conditionStatus(buildCR.Status.Conditions, "BuildResolved")
+	if !ok || status != metav1.ConditionFalse {
+		t.Fatalf("expected BuildResolved condition False, got (%v, found=%v)", status, ok)
 	}
 }
 
@@ -261,12 +259,10 @@ func TestBuildDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 		t.Fatal("Handle() with no owning Environment = nil error, want error")
 	}
 
-	status, ok := conditionStatus(buildCR.Status.Conditions, "BuildPrerequisitesCreateFailed")
-	if !ok {
-		t.Fatal("expected BuildPrerequisitesCreateFailed condition to be set")
-	}
-	if status != metav1.ConditionFalse {
-		t.Errorf("BuildPrerequisitesCreateFailed condition status = %v, want %v", status, metav1.ConditionFalse)
+	// Domain sets BuildPrerequisitesReady=False with reason BuildPrerequisitesCreateFailed
+	status, ok := conditionStatus(buildCR.Status.Conditions, "BuildPrerequisitesReady")
+	if !ok || status != metav1.ConditionFalse {
+		t.Fatalf("expected BuildPrerequisitesReady condition False, got (%v, found=%v)", status, ok)
 	}
 
 	// Resolution itself must have succeeded before prerequisites ran.
@@ -289,12 +285,13 @@ func TestBuildDomain_Handle_Create_WaitsForItsSecrets(t *testing.T) {
 	}
 	var pending *metav1.Condition
 	for i := range buildCR.Status.Conditions {
-		if buildCR.Status.Conditions[i].Type == "BuildPrerequisitesCreated" {
+		if buildCR.Status.Conditions[i].Type == "BuildPrerequisitesReady" {
 			pending = &buildCR.Status.Conditions[i]
 		}
 	}
+	// Domain sets BuildPrerequisitesReady=False with reason BuildPrerequisitesPending
 	if pending == nil || pending.Status != metav1.ConditionFalse || pending.Reason != "BuildPrerequisitesPending" {
-		t.Errorf("BuildPrerequisitesCreated = %+v, want False with reason BuildPrerequisitesPending", pending)
+		t.Errorf("BuildPrerequisitesReady = %+v, want False with reason BuildPrerequisitesPending", pending)
 	}
 	if _, ok := conditionStatus(buildCR.Status.Conditions, "BuildPrerequisitesCreateFailed"); ok {
 		t.Error("waiting for secrets must not be recorded as a failed prerequisite")
@@ -326,8 +323,9 @@ func TestBuildDomain_Handle_Create_PrerequisitesSucceed(t *testing.T) {
 		t.Logf("Handle() returned (informational, not necessarily a test failure): %v", err)
 	}
 
-	if status, ok := conditionStatus(buildCR.Status.Conditions, "BuildPrerequisitesCreated"); !ok || status != metav1.ConditionTrue {
-		t.Errorf("BuildPrerequisitesCreated condition = (%v, found=%v), want (True, true)", status, ok)
+	// Domain sets BuildPrerequisitesReady=True with reason BuildPrerequisitesReady
+	if status, ok := conditionStatus(buildCR.Status.Conditions, "BuildPrerequisitesReady"); !ok || status != metav1.ConditionTrue {
+		t.Errorf("BuildPrerequisitesReady condition = (%v, found=%v), want (True, true)", status, ok)
 	}
 }
 
