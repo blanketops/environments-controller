@@ -1,3 +1,16 @@
+## [0.7.1] - 2026-12-08
+
+### 📚 Documentation
+
+- Auto-generate code documentation [skip ci] (#325)
+
+### ⚙️ Miscellaneous Tasks
+
+- Sync develop with main after release/v0.7.0
+
+### 💼 Other
+
+- Merge release/v0.7.1 into main
 ## [0.7.0] - 2026-12-01
 
 ### 🚀 Features
@@ -24,6 +37,7 @@
 - *(debt)* Remove generated, update mod
 - *(debt)* Remove generated, update mod
 - *(debt)* Mage lint, fmt, ci fail
+- *(release)* Update changelog for v0.7.0 (#312)
 
 ### ◀️ Revert
 
