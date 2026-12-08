@@ -97,58 +97,58 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 	switch cmd.Type {
 	case command.CmdCreate, command.CmdUpdate:
 
-		// 0. Resolve GitRepository contract
+		// Stage 0: Resolve GitRepository contract
 		log.Info("resolving gitrepository contract")
 		resolved, err := gitrepoResolution.ResolveGitRepository(gitrepositoryCR)
 		if err != nil {
 			log.Error(err, "gitrepository resolution failed")
 			d.events.FromError(gitrepositoryCR, "GitRepositoryResolveFailed", err)
-			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryResolveFailed", conditions.ConditionFalse, "GitRepositoryResolve", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryResolved", conditions.ConditionFalse, "GitRepositoryResolveFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryReady", conditions.ConditionFalse, "GitRepositoryResolveFailed", err.Error())
 			return err
 		}
 
+		log.Info("gitrepository resolved successfully")
+		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryResolved", conditions.ConditionTrue, "GitRepositorySpecResolved", "GitRepository specification resolved successfully")
+
 		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
+		// Cache is advisory only; failures are logged without blocking reconciliation or emitting warning events.
 		if cerr := d.gitRepositoryCache.PublishResolved(ctx, nn, gen, resolved); cerr != nil {
 			log.V(1).Info("resolved projection publish incomplete", "error", cerr.Error())
-			d.events.FromError(gitrepositoryCR, "GitRepositoryCacheFailed", cerr)
-			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryCacheFailed", conditions.ConditionFalse, "GitRepositoryCache", cerr.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryCached", conditions.ConditionFalse, "GitRepositoryCachePublishFailed", cerr.Error())
+		} else {
+			log.Info("gitrepository cached successfully")
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryCached", conditions.ConditionTrue, "GitRepositorySpecCached", "GitRepository specification cached successfully")
 		}
 
-		log.Info("gitrepository resolved successfully")
-		d.events.Normal(gitrepositoryCR, "GitRepositoryResolved", "GitRepository specification resolved successfully")
-		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryResolved", conditions.ConditionTrue, "GitRepositoryResolved", "GitRepository specification resolved successfully")
-
-		log.Info("gitrepository cached successfully")
-		d.events.Normal(gitrepositoryCR, "GitRepositoryCached", "GitRepository specification cached successfully")
-		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryCached", conditions.ConditionTrue, "GitRepositorySpecCached", "GitRepository specification cached successfully")
-
-		// 2. Ensure prerequisites (secrets, etc.)
-		log.Info("creating gitrepository prerequisites")
+		// Stage 2: Ensure prerequisites (secrets, SAs, RBAC)
+		log.Info("ensuring gitrepository prerequisites")
 		if err := d.gitRepositoryMediator.EnsurePrerequisites(ctx, resolved); err != nil {
 			log.Error(err, "gitrepository prerequisites failed")
 			d.events.FromError(gitrepositoryCR, "GitRepositoryPrerequisitesCreateFailed", err)
-			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesCreateFailed", conditions.ConditionFalse, "GitRepositoryPrerequisitesCreateFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesReady", conditions.ConditionFalse, "GitRepositoryPrerequisitesCreateFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryReady", conditions.ConditionFalse, "GitRepositoryPrerequisitesCreateFailed", err.Error())
 			return err
 		}
 
 		log.Info("gitrepository prerequisites ensured")
-		d.events.Normal(gitrepositoryCR, "GitRepositoryPrerequisitesReady", "all gitrepository prerequisites created successfully")
-		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesReady", conditions.ConditionTrue, "GitRepositoryPrerequisitesReady", "All gitrepository prerequisites satisfied")
+		d.events.Normal(gitrepositoryCR, "GitRepositoryPrerequisitesReady", "All GitRepository prerequisites satisfied")
+		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesReady", conditions.ConditionTrue, "GitRepositoryPrerequisitesReady", "All GitRepository prerequisites satisfied")
 
-		// 3. Reconcile declarative intent (service)
-		log.Info("triggering gitrepository execution")
+		// Stage 3: Reconcile Crossplane Repository and RepositoryWebhook
+		log.Info("reconciling gitrepository resources")
 		if err := d.gitRepositoryService.Reconcile(ctx, resolved); err != nil {
-			log.Error(err, "gitrepository triggering failed")
+			log.Error(err, "gitrepository reconciliation failed")
 			d.events.FromError(gitrepositoryCR, "GitRepositoryReconcileFailed", err)
-			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryTriggered", conditions.ConditionFalse, "TriggerFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "RepositoryReconciled", conditions.ConditionFalse, "GitRepositoryReconcileFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryReady", conditions.ConditionFalse, "GitRepositoryReconcileFailed", err.Error())
 			return err
 		}
 
-		// 4. GitRepository Execution
-		log.Info("gitrepository run started")
-		d.events.Normal(gitrepositoryCR, "GitRepositoryRunStarted", "GitRepository run has started")
-		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryStart", conditions.ConditionTrue, "GitRepositoryRunStarted", "GitRepository run has started")
-		log.Info("gitrepository domain handling complete")
+		log.Info("gitrepository reconciliation complete")
+		d.events.Normal(gitrepositoryCR, "RepositoryReconciled", "Repository and webhook resources reconciled")
+		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "RepositoryReconciled", conditions.ConditionTrue, "RepositoryReconciled", "Repository and webhook resources reconciled")
+		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryReady", conditions.ConditionTrue, "GitRepositoryReady", "GitRepository reconciled successfully")
 
 	case command.CmdDelete:
 		// Real teardown, gated by finalizer at the controller level.
@@ -193,8 +193,8 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 		}
 
 		log.Info("gitrepository teardown complete")
-		d.events.Normal(gitrepositoryCR, "GitRepositoryDeleted", "gitrepository and owned resources cleaned up successfully")
-		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryDeleted", conditions.ConditionTrue, "GitRepositoryCleanupComplete", "gitrepository and owned resources cleaned up successfully")
+		d.events.Normal(gitrepositoryCR, "GitRepositoryDeleted", "GitRepository and owned resources cleaned up successfully")
+		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryDeleted", conditions.ConditionTrue, "GitRepositoryCleanupComplete", "GitRepository and owned resources cleaned up successfully")
 	}
 
 	return nil
