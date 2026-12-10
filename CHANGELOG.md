@@ -1,3 +1,18 @@
+## [0.7.4] - 2026-12-10
+
+### 🚀 Features
+
+- *(githubevent)* Use local environments module with ingress support
+
+### ⚙️ Miscellaneous Tasks
+
+- Sync develop with main after release/v0.7.3
+- *(mage)* Update golangci-lint to v2.15.0 for Go 1.27.4 compatibility
+
+### 💼 Other
+
+- Feat/github-event-ingress into develop
+- Merge release/v0.7.4 into main
 ## [0.7.3] - 2026-12-08
 
 ### 🧪 Testing
@@ -8,6 +23,7 @@
 
 - Sync develop with main after release/v0.7.1
 - Switch to ubuntu-latest runners for reliable test execution
+- *(release)* Update changelog for v0.7.3 (#330)
 
 ### 💼 Other
 
