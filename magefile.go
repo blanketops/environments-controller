@@ -29,7 +29,7 @@ import (
 // Tool versions — bump here to roll the fleet.
 const (
 	controllerGenVersion = "v0.20.0"
-	golangciVersion      = "v2.7.2"
+	golangciVersion      = "v2.15.0"
 )
 
 // Tool management
