@@ -24,6 +24,7 @@ import (
 	gitrepoapi "github.com/blanketops/environments/pkg/apis/gitrepository/api"
 	"github.com/blanketops/environments/pkg/apis/gitrepository/application"
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -76,6 +77,18 @@ func newGitRepositoryCR(contract map[string]any) *sourcesv1alpha1.GitRepository 
 	return r
 }
 
+func newSSHSecret() *corev1.Secret {
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "git-ssh-credentials",
+			Namespace: "default",
+		},
+		Data: map[string][]byte{
+			"ssh-publickey": []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyForBlanketOps test@blanketops"),
+		},
+	}
+}
+
 func validGitRepositoryContract() map[string]any {
 	return map[string]any{
 		keyProvider: "github",
@@ -96,7 +109,7 @@ func newTestDomain(t *testing.T, objs ...client.Object) *GitRepositoryDomain {
 	med := gitrepomediator.New(c, testsupport.NewScheme(), log, rawRec)
 
 	mapper := application.NewMapper()
-	statusWriter := application.NewStatusWriter()
+	statusWriter := application.NewStatusWriter(c, log.WithName("gitrepository-status-writer"))
 	backend := application.NewBackendSelector(gitrepoapi.NewGitHubProvider(c, testsupport.NewScheme(), log, rawRec))
 	service := application.NewGitRepositoryService(mapper, statusWriter, backend)
 
@@ -214,15 +227,16 @@ func TestGitRepositoryDomain_Handle_Create_MissingEnvironment(t *testing.T) {
 
 func TestGitRepositoryDomain_Handle_Create_Succeeds(t *testing.T) {
 	env := newEnvironment()
+	sshSecret := newSSHSecret()
 	repo := newGitRepositoryCR(validGitRepositoryContract())
-	d := newTestDomain(t, env, repo)
+	d := newTestDomain(t, env, sshSecret, repo)
 
 	if err := d.Handle(context.Background(), command.Command{Type: command.CmdCreate, Obj: repo}); err != nil {
 		t.Fatalf("Handle() = %v, want nil", err)
 	}
 
-	// Domain sets: GitRepositoryResolved, GitRepositoryCached, GitRepositoryPrerequisitesReady, RepositoryReconciled, GitRepositoryReady
-	for _, condType := range []string{"GitRepositoryResolved", "GitRepositoryCached", "GitRepositoryPrerequisitesReady", "RepositoryReconciled", "GitRepositoryReady"} {
+	// Domain sets: GitRepositoryResolved, GitRepositoryCached, GitRepositoryPrerequisitesReady, GitRepositoryStarted
+	for _, condType := range []string{"GitRepositoryResolved", "GitRepositoryCached", "GitRepositoryPrerequisitesReady", "GitRepositoryStarted"} {
 		if status, ok := conditionStatus(repo.Status.Conditions, condType); !ok || status != metav1.ConditionTrue {
 			t.Errorf("%s condition = (%v, found=%v), want (True, true)", condType, status, ok)
 		}

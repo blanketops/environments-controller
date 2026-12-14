@@ -20,7 +20,6 @@ import (
 	environmentsv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	corecache "github.com/blanketops/environments/core/cache"
 	"github.com/blanketops/environments/core/command"
-	"github.com/blanketops/environments/core/conditions"
 	"github.com/blanketops/environments/core/engine"
 	"github.com/blanketops/environments/core/registry"
 	"github.com/go-logr/logr"
@@ -36,7 +35,7 @@ import (
 )
 
 const (
-	condBuildStart   = "BuildStart"
+	condBuildStart   = "BuildStarted"
 	condBuildSuccess = "BuildSuccess"
 	observedContract = `{"ExecutionRef":"run-2","Image":"ghcr.io/acme/app:2@sha256:new","Success":true}`
 )
@@ -61,13 +60,10 @@ func (d *observerRaceDomain) Handle(ctx context.Context, cmd command.Command) er
 	apimeta.SetStatusCondition(&latest.Status.Conditions, metav1.Condition{
 		Type: condBuildSuccess, Status: metav1.ConditionTrue, Reason: "BuildSucceeded", Message: "run-2 succeeded",
 	})
-	if err := d.c.Status().Update(ctx, &latest); err != nil {
-		return err
-	}
-
-	build := cmd.Obj.(*environmentsv1alpha1.Build)
-	conditions.SetCondition(&build.Status.Conditions, condBuildStart, conditions.ConditionTrue, "BuildRunStarted", "Build run has started")
-	return nil
+	apimeta.SetStatusCondition(&latest.Status.Conditions, metav1.Condition{
+		Type: condBuildStart, Status: metav1.ConditionTrue, Reason: "BuildRunStarted", Message: "Build run has started",
+	})
+	return d.c.Status().Update(ctx, &latest)
 }
 
 func (d *observerRaceDomain) CanCreate(client.Object) bool      { return true }

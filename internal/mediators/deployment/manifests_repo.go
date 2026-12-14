@@ -91,7 +91,7 @@ func (m *Mediator) ensureManifestsRepo(
 	// 4. Clone (go-git). An empty remote yields a repo with origin set; the
 	//    first commit + push below creates the branch. A populated remote is
 	//    fetched and the env branch checked out.
-	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
+	if err := os.MkdirAll(localPath, 0755); err != nil {
 		return fmt.Errorf("mkdir failed: %w", err)
 	}
 	gitRepo, err := gitops.CloneOrOpen(localPath, sshURL, auth)

@@ -137,7 +137,6 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 		}
 
 		log.Info("build prerequisites created")
-		d.events.Normal(buildCR, "BuildPrerequisitesReady", "All build prerequisites created successfully")
 		conditions.SetCondition(&buildCR.Status.Conditions, "BuildPrerequisitesReady", conditions.ConditionTrue, "BuildPrerequisitesReady", "All build prerequisites satisfied")
 
 		// Stage 3: Start build (intent only)
@@ -151,7 +150,6 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 
 		// Stage 4: Build Execution started
 		log.Info("build run started")
-		d.events.Normal(buildCR, "BuildRunStarted", "Build run has started")
 		conditions.SetCondition(&buildCR.Status.Conditions, "BuildStarted", conditions.ConditionTrue, "BuildRunStarted", "Build run has started")
 		log.Info("build domain handling complete")
 
@@ -166,7 +164,6 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 		resolved, err := buildResolution.ResolveBuild(buildCR)
 		if err != nil {
 			log.Error(err, "resolution failed during teardown")
-			d.events.FromError(buildCR, "BuildTeardownResolveFailed", err)
 			conditions.SetCondition(&buildCR.Status.Conditions, "BuildDeleted", conditions.ConditionFalse, "BuildTeardownResolveFailed", err.Error())
 			return err
 		}
@@ -180,14 +177,12 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 		// under the same name, which then never gets an image.
 		if err := d.buildService.Teardown(ctx, resolved); err != nil {
 			log.Error(err, "build teardown failed")
-			d.events.FromError(buildCR, "BuildTeardownFailed", err)
 			conditions.SetCondition(&buildCR.Status.Conditions, "BuildDeleted", conditions.ConditionFalse, "BuildTeardownFailed", err.Error())
 			return err
 		}
 
 		if err := d.buildMediator.CleanupPrerequisites(ctx, resolved); err != nil {
 			log.Error(err, "prerequisites cleanup failed")
-			d.events.FromError(buildCR, "BuildPrerequisitesCleanupFailed", err)
 			conditions.SetCondition(&buildCR.Status.Conditions, "BuildDeleted", conditions.ConditionFalse, "BuildPrerequisitesCleanupFailed", err.Error())
 			return err
 		}
@@ -200,7 +195,6 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 		}
 
 		log.Info("build teardown complete")
-		d.events.Normal(buildCR, "BuildDeleted", "build and owned resources cleaned up successfully")
 		conditions.SetCondition(&buildCR.Status.Conditions, "BuildDeleted", conditions.ConditionTrue, "BuildCleanupComplete", "build and owned resources cleaned up successfully")
 	}
 	return nil
