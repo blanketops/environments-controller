@@ -108,6 +108,9 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 		}
 
 		log.Info("gitrepository resolved successfully")
+		if prev := conditions.GetCondition(gitrepositoryCR.Status.Conditions, "GitRepositoryResolved"); prev == nil || prev.Status != conditions.ConditionTrue {
+			d.events.Normal(gitrepositoryCR, "GitRepositoryResolved", "GitRepository specification resolved successfully")
+		}
 		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryResolved", conditions.ConditionTrue, "GitRepositorySpecResolved", "GitRepository specification resolved successfully")
 
 		// Stage 1: Publish resolved contract to cache for observability and potential reuse within the same generation.
@@ -130,6 +133,9 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 		}
 
 		log.Info("gitrepository prerequisites ensured")
+		if prev := conditions.GetCondition(gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesReady"); prev == nil || prev.Status != conditions.ConditionTrue {
+			d.events.Normal(gitrepositoryCR, "GitRepositoryPrerequisitesReady", "All GitRepository prerequisites satisfied")
+		}
 		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryPrerequisitesReady", conditions.ConditionTrue, "GitRepositoryPrerequisitesReady", "All GitRepository prerequisites satisfied")
 
 		// Stage 3: Reconcile Crossplane Repository and RepositoryWebhook
@@ -142,6 +148,9 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 		}
 
 		log.Info("gitrepository reconciliation complete")
+		if prev := conditions.GetCondition(gitrepositoryCR.Status.Conditions, "GitRepositoryStarted"); prev == nil || prev.Status != conditions.ConditionTrue {
+			d.events.Normal(gitrepositoryCR, "GitRepositoryStarted", "Repository and webhook resources reconciled")
+		}
 		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryStarted", conditions.ConditionTrue, "GitRepositoryStarted", "Repository and webhook resources reconciled")
 		log.Info("gitrepository domain handling complete")
 

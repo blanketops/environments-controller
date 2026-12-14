@@ -8,6 +8,8 @@ require (
 	github.com/blanketops/environments v1.2.0
 	github.com/blanketops/environments-api v0.4.6
 	github.com/cert-manager/cert-manager v1.21.3
+	github.com/crossplane-contrib/provider-upjet-github v0.23.0
+	github.com/crossplane/crossplane/apis/v2 v2.4.2
 	github.com/fluxcd/kustomize-controller/api v1.10.3
 	github.com/fluxcd/source-controller/api v1.10.3
 	github.com/go-logr/logr v1.4.4
@@ -24,12 +26,6 @@ require (
 	knative.dev/networking v0.0.0-20261130011615-7a61f29f5033
 	knative.dev/serving v0.51.2
 	sigs.k8s.io/controller-runtime v0.25.3
-)
-
-replace (
-	github.com/blanketops/environments => ../environments
-	github.com/blanketops/environments-api => ../environments-api
-	github.com/blanketops/environments-contract => ../environments-contract
 )
 
 require (
@@ -53,9 +49,7 @@ require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
-	github.com/crossplane-contrib/provider-upjet-github v0.23.0 // indirect
 	github.com/crossplane/crossplane-runtime/v2 v2.5.0-rc.0.0.20261020154247-654ae6d88a10 // indirect
-	github.com/crossplane/crossplane/apis/v2 v2.4.2 // indirect
 	github.com/crossplane/upjet/v2 v2.5.1 // indirect
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect

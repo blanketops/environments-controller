@@ -243,6 +243,8 @@ func (r *Reconciler) buildContractAndConditions(
 			current.Ready = true
 			current.Success = true
 			current.Message = "repository ready"
+			current.Reason = "RepositoryReady"
+			current.LastUpdated = &now
 			current.LastFailureAt = nil
 			meta.SetStatusCondition(&repo.Status.Conditions, metav1.Condition{
 				Type:               conditionRepositoryReady,
@@ -258,6 +260,8 @@ func (r *Reconciler) buildContractAndConditions(
 		current.Ready = false
 		current.Success = false
 		current.Message = message
+		current.Reason = "RepositoryNotReady"
+		current.LastUpdated = &now
 		current.LastFailureAt = &now
 		meta.SetStatusCondition(&repo.Status.Conditions, metav1.Condition{
 			Type:               conditionRepositoryFailed,
@@ -273,6 +277,8 @@ func (r *Reconciler) buildContractAndConditions(
 		if ready {
 			log.Info("crossplane repository webhook is ready")
 			current.Message = "webhook ready"
+			current.Reason = "WebhookReady"
+			current.LastUpdated = &now
 			current.LastFailureAt = nil
 			meta.SetStatusCondition(&repo.Status.Conditions, metav1.Condition{
 				Type:               conditionWebhookReady,
@@ -288,6 +294,8 @@ func (r *Reconciler) buildContractAndConditions(
 		current.Ready = false
 		current.Success = false
 		current.Message = message
+		current.Reason = "WebhookNotReady"
+		current.LastUpdated = &now
 		current.LastFailureAt = &now
 		meta.SetStatusCondition(&repo.Status.Conditions, metav1.Condition{
 			Type:               conditionWebhookFailed,
