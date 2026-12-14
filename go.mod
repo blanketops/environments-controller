@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	carvel.dev/kapp-controller v0.61.0
-	github.com/argoproj/argo-events v1.9.11
+	github.com/argoproj/argo-events v1.9.13
 	github.com/blanketops/environments v1.2.0
 	github.com/blanketops/environments-api v0.4.6
 	github.com/cert-manager/cert-manager v1.21.3
