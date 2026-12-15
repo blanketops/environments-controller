@@ -111,10 +111,10 @@ func newTestDomain(t *testing.T, objs ...client.Object) *GitRepositoryDomain {
 	mapper := application.NewMapper()
 	statusWriter := application.NewStatusWriter(c, log.WithName("gitrepository-status-writer"))
 	backend := application.NewBackendSelector(gitrepoapi.NewGitHubProvider(c, testsupport.NewScheme(), log, rawRec))
-	service := application.NewGitRepositoryService(mapper, statusWriter, backend)
+	service := application.NewGitRepositoryService(mapper, backend)
 
 	cache := &corecache.Cache{External: corecache.NoopExternalCache{}}
-	return New(med, service, cache, testsupport.NoopRecorder(), log)
+	return New(med, service, statusWriter, cache, testsupport.NoopRecorder(), log)
 }
 
 func conditionStatus(conds []metav1.Condition, condType string) (metav1.ConditionStatus, bool) {

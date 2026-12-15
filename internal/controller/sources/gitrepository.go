@@ -198,12 +198,12 @@ func (r *GitRepositoryReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	githubProvider := gitrepoapi.NewGitHubProvider(mgr.GetClient(), mgr.GetScheme(), r.Log.WithName("provider.github"), r.Recorder)
 	// BackendSelector (Backend selector maps strategy -> provider)
 	backendSelector := application.NewBackendSelector(githubProvider)
-	// GitRepository Service (Mapper and StatusWriter, domain service for orchestration)
+	// GitRepository Service (Mapper and BackendSelector — no StatusWriter, domain owns persistence)
 	mapper := application.NewMapper()
 	statusWriter := application.NewStatusWriter(mgr.GetClient(), r.Log.WithName("gitrepository-status-writer"))
-	r.GitRepositoryService = application.NewGitRepositoryService(mapper, statusWriter, backendSelector)
+	r.GitRepositoryService = application.NewGitRepositoryService(mapper, backendSelector)
 	// Registry ( Domain Registration, domain orchestrates mediator + service)
-	gitRepoDomainInst := gitrepositorydomain.New(r.GitRepositoryMediator, r.GitRepositoryService, cache, eventsRecorder, r.Log.WithName("domain.gitrepository"))
+	gitRepoDomainInst := gitrepositorydomain.New(r.GitRepositoryMediator, r.GitRepositoryService, statusWriter, cache, eventsRecorder, r.Log.WithName("domain.gitrepository"))
 	registry.RegisterDomain(sourcesv1alpha1.GroupVersion.WithKind("GitRepository"), gitRepoDomainInst)
 	// Controller registration
 	return ctrl.NewControllerManagedBy(mgr).
