@@ -52,8 +52,8 @@ import (
 	environmentsv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	networksv1alpha1 "github.com/blanketops/environments-api/api/networks/v1alpha1"
 	sourcesv1alpha1 "github.com/blanketops/environments-api/api/sources/v1alpha1"
-	environmentapi "github.com/blanketops/environments/pkg/apis/environment/api"
 	"github.com/blanketops/environments/core/events"
+	environmentapi "github.com/blanketops/environments/pkg/apis/environment/api"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -137,7 +137,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 				contractChanged = true
 				log.Info("patching gitRepository ref into spec.contract", "gitRepository", repo.Name)
 			}
-			ready, msg := checkReady(repo.Status.Conditions)
+			// GitRepository readiness is signalled by RepositoryReady=True (set by
+			// the gitrepository observer). Fall back to the generic Ready condition
+			// for future provider types that may use it instead.
+			ready, msg := checkCondition(repo.Status.Conditions, "RepositoryReady")
+			if !ready {
+				if r2, m2 := checkReady(repo.Status.Conditions); r2 {
+					ready, msg = r2, m2
+				}
+			}
 			conditions = append(conditions, makeCondition(
 				fmt.Sprintf("GitRepository.%s.Ready", repo.Name), ready, "GitRepository", msg, now,
 			))
