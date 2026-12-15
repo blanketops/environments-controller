@@ -52,7 +52,9 @@ import (
 	environmentsv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	networksv1alpha1 "github.com/blanketops/environments-api/api/networks/v1alpha1"
 	sourcesv1alpha1 "github.com/blanketops/environments-api/api/sources/v1alpha1"
+	environmentapi "github.com/blanketops/environments/pkg/apis/environment/api"
 	"github.com/blanketops/environments/core/events"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -239,8 +241,37 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// ── Patch status ──────────────────────────────────────────────────────────
 	phase := aggregatePhase(conditions)
-	contractStatus := map[string]any{"phase": phase}
-	rawStatus, err := json.Marshal(contractStatus)
+	now = metav1.NewTime(time.Now())
+	nowTime := now.Time
+
+	contract := environmentapi.EnvironmentStatusContract{
+		Phase:       environmentapi.EnvironmentPhase(phase),
+		Ready:       phase == string(environmentapi.EnvironmentPhaseReady),
+		ReadyCount:  0,
+		TotalCount:  len(conditions),
+		LastUpdated: &nowTime,
+	}
+
+	// Build component breakdown and counts from the observer conditions.
+	for _, c := range conditions {
+		ready := c.Status == metav1.ConditionTrue
+		if ready {
+			contract.ReadyCount++
+		}
+		contract.Components = append(contract.Components, environmentapi.ComponentStatus{
+			Name:    c.Type,
+			Kind:    c.Reason,
+			Ready:   ready,
+			Message: c.Message,
+		})
+		// First non-ready component sets the top-level message/reason.
+		if !ready && contract.Message == "" {
+			contract.Message = c.Message
+			contract.Reason = c.Reason
+		}
+	}
+
+	rawStatus, err := json.Marshal(contract)
 	if err != nil {
 		log.Error(err, "failed to marshal environment status contract")
 		return ctrl.Result{}, err
@@ -248,7 +279,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	original := env.DeepCopy()
 	env.Status.Contract = runtime.RawExtension{Raw: rawStatus}
-	env.Status.Conditions = conditions
+
+	// Merge observer-owned conditions into the existing slice — preserving
+	// domain-written conditions (EnvironmentResolved, EnvironmentCached,
+	// EnvironmentReady) that the domain controller persisted separately.
+	// Only the observer's component conditions (Build.*.Ready,
+	// GitRepository.*.Ready, etc.) are replaced here.
+	for _, c := range conditions {
+		meta.SetStatusCondition(&env.Status.Conditions, c)
+	}
 
 	if err := r.Status().Patch(ctx, &env, client.MergeFrom(original)); err != nil {
 		log.Error(err, "failed to patch environment status")
@@ -305,6 +344,8 @@ func checkCondition(conditions []metav1.Condition, condType string) (bool, strin
 }
 
 // makeCondition builds a standard environment component condition.
+// LastTransitionTime is set to now only on first appearance or status change;
+// subsequent writes with the same status preserve the existing transition time.
 func makeCondition(condType string, ready bool, reason, message string, now metav1.Time) metav1.Condition {
 	status := metav1.ConditionFalse
 	if ready {
@@ -316,6 +357,9 @@ func makeCondition(condType string, ready bool, reason, message string, now meta
 		Reason:             reason,
 		Message:            message,
 		LastTransitionTime: now,
+		// LastTransitionTime is preserved by meta.SetStatusCondition if
+		// the status has not changed — passing now here is safe because
+		// SetStatusCondition only uses it when the status actually flips.
 	}
 }
 
@@ -361,7 +405,7 @@ func (r *Reconciler) mapToEnvironment(ctx context.Context, obj client.Object) []
 // mapToEnvironment so a change on any of them re-enqueues the owning
 // Environment.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer")).WithLegacy(mgr.GetEventRecorderFor("environment-observer"))
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&environmentsv1alpha1.Environment{}).

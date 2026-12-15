@@ -53,7 +53,8 @@ func New(mgr ctrl.Manager) *Runtime {
 	reg := registry.NewRegistry()
 
 	eng := engine.NewEngine(reg, ctrl.Log.WithName("environments-engine"))
-	eventRecorder := events.NewEventRecorder(mgr.GetEventRecorder("environments-runtime"))
+	eventRecorder := events.NewEventRecorder(mgr.GetEventRecorder("environments-runtime")).
+		WithLegacy(mgr.GetEventRecorderFor("environments-runtime"))
 
 	return &Runtime{
 		Cache:    objCache,

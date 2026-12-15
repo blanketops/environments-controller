@@ -243,7 +243,7 @@ func (r *Reconciler) superseded(ctx context.Context, br *shipwrightv1alpha1.Buil
 // manager, watching Shipwright BuildRun resources rather than Build CRs —
 // the BuildRun is what signals whether the build actually succeeded.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer")).WithLegacy(mgr.GetEventRecorderFor("buildrun-observer"))
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&shipwrightv1alpha1.BuildRun{}).
 		Complete(r)
