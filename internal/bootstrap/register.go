@@ -40,8 +40,8 @@ import (
 	buildapi "github.com/blanketops/environments/pkg/apis/build/api"
 	buildapp "github.com/blanketops/environments/pkg/apis/build/application"
 	domainapi "github.com/blanketops/environments/pkg/apis/domain/api"
-	gitrepoapi "github.com/blanketops/environments/pkg/apis/gitrepository/api"
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	repov1alpha1 "github.com/crossplane-contrib/provider-upjet-github/apis/cluster/repo/v1alpha1"
 	kustomizev1 "github.com/fluxcd/kustomize-controller/api/v1"
 	fluxcdsourcev1 "github.com/fluxcd/source-controller/api/v1"
 	"github.com/go-logr/logr"
@@ -99,11 +99,11 @@ func RegisterSchemes(scheme *runtime.Scheme) {
 	utilruntime.Must(environmentsv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(eventsv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(sourcesv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(repov1alpha1.AddToScheme(scheme))
 	utilruntime.Must(kappctrlv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(argoeventsv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(shipwrightv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(pipelinev1beta1.AddToScheme(scheme))
-	utilruntime.Must(gitrepoapi.AddToScheme(scheme))
 	utilruntime.Must(fluxcdsourcev1.AddToScheme(scheme))
 	utilruntime.Must(kustomizev1.AddToScheme(scheme))
 	utilruntime.Must(networksv1alpha1.AddToScheme(scheme))

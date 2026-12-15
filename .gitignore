@@ -13,6 +13,7 @@ Dockerfile.cross
 coverage.html
 go.work
 go.work.sum
+mage_output_file.go
 
 # ── Kubernetes generated files ───────────────────────────
 # skip generated files, except for vendored files
