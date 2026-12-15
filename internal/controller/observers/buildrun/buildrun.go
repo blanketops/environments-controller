@@ -122,17 +122,21 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		}
 	}
 
+	// Build contract status and conditions from the BuildRun outcome
 	conditions := r.buildContractAndConditions(&build, &br, success, cond.Message, log)
 
-	// The two outcome conditions describe the same thing, the latest run,
-	// so writing one removes the other. Otherwise a Build whose run failed
-	// and later succeeded would carry both.
-	replaced := conditionBuildSuccess
+	// Determine superseded conditions based on outcome
+	var statusSuperseded []string
 	if success {
-		replaced = conditionBuildFailed
+		// Success supersedes failed and pending states (but keeps BuildReady)
+		statusSuperseded = []string{"BuildFailed", "BuildPending"}
+	} else {
+		// Failure supersedes success and pending states (but keeps BuildReady)
+		statusSuperseded = []string{"BuildSuccess", "BuildPending"}
 	}
 
-	return ctrl.Result{}, r.Status.WriteReplacing(ctx, &build, []string{replaced}, conditions...)
+	// Write status with superseded conditions
+	return ctrl.Result{}, r.Status.WriteReplacing(ctx, &build, statusSuperseded, conditions...)
 }
 
 func (r *Reconciler) buildContractAndConditions(

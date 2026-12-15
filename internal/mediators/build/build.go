@@ -78,9 +78,11 @@ func New(c client.Client, scheme *runtime.Scheme, log logr.Logger, recorder even
 // resolution succeeds. Provisioning is fail-fast — the first failing step
 // returns its error and the domain records BuildPrerequisitesCreateFailed.
 func (m *Mediator) EnsurePrerequisites(ctx context.Context, resolved *buildResolution.ResolvedBuild) error {
+
 	// Step 0: Environment lookup
 	// Environment must pre-exist — it is the root of the delivery chain and
 	// the sole authority for the ClusterSecretStore binding.
+
 	envCtx, err := query.Lookup(ctx, m.Client, resolved.Build.Namespace, resolved.Build.Labels)
 	if err != nil {
 		return fmt.Errorf("environment lookup: %w", err)

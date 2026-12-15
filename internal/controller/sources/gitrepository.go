@@ -113,8 +113,8 @@ func (r *GitRepositoryReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 		if err := r.Runtime.Engine.Execute(ctx, cmd); err != nil {
 			// Teardown incomplete — keep the finalizer, retry next reconcile.
+			// The domain already emits a FromError event; no second event here.
 			log.Error(err, "teardown failed; finalizer retained")
-			r.Recorder.Eventf(&gitRepositoryCR, nil, corev1.EventTypeWarning, "TeardownFailure", "Execute", "%v", err)
 			return ctrl.Result{}, err
 		}
 		log.Info("teardown complete; removing finalizer")
@@ -175,19 +175,10 @@ func (r *GitRepositoryReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, err
 	}
 	log.Info("engine execution completed")
-	// Persist status (retry-on-conflict)
-	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		var latest sourcesv1alpha1.GitRepository
-		if err := r.Get(ctx, req.NamespacedName, &latest); err != nil {
-			return err
-		}
-		latest.Status = gitRepositoryCR.Status
-		return r.Status().Update(ctx, &latest)
-	}); err != nil {
-		log.Error(err, "failed to update gitrepository status")
-		return ctrl.Result{}, err
-	}
-	log.Info("gitrepository status updated successfully")
+	// Status is written by the domain's StatusWriter (service.setConditionsAndPersist)
+	// during engine execution. No second write here — a trailing Status().Update() on
+	// the stale in-memory object would overwrite the Contract the domain already
+	// persisted (same dual-write race fixed for Build).
 	log.Info("reconcile done")
 	return ctrl.Result{}, nil
 }
@@ -209,7 +200,7 @@ func (r *GitRepositoryReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	backendSelector := application.NewBackendSelector(githubProvider)
 	// GitRepository Service (Mapper and StatusWriter, domain service for orchestration)
 	mapper := application.NewMapper()
-	statusWriter := application.NewStatusWriter()
+	statusWriter := application.NewStatusWriter(mgr.GetClient(), r.Log.WithName("gitrepository-status-writer"))
 	r.GitRepositoryService = application.NewGitRepositoryService(mapper, statusWriter, backendSelector)
 	// Registry ( Domain Registration, domain orchestrates mediator + service)
 	gitRepoDomainInst := gitrepositorydomain.New(r.GitRepositoryMediator, r.GitRepositoryService, cache, eventsRecorder, r.Log.WithName("domain.gitrepository"))

@@ -55,12 +55,7 @@ type Mediator struct {
 }
 
 // New returns a new Mediator instance configured with the necessary dependencies.
-func New(
-	c client.Client,
-	scheme *runtime.Scheme,
-	log logr.Logger,
-	rec events.EventRecorder,
-) *Mediator {
+func New(c client.Client, scheme *runtime.Scheme, log logr.Logger, rec events.EventRecorder) *Mediator {
 	return &Mediator{
 		Client:   c,
 		Scheme:   scheme,
@@ -75,6 +70,7 @@ func New(
 // fail-fast — the first failing step returns its error and the domain
 // records GitHubEventPrerequisitesCreateFailed.
 func (m *Mediator) EnsurePrerequisites(ctx context.Context, resolved *githubeventResolution.ResolvedGitHubEvent) error {
+
 	if resolved == nil || resolved.Event == nil || resolved.Spec == nil {
 		return fmt.Errorf("nil ResolvedGitHubEvent provided to mediator")
 	}
@@ -87,6 +83,7 @@ func (m *Mediator) EnsurePrerequisites(ctx context.Context, resolved *githubeven
 		return fmt.Errorf("environment lookup: %w", err)
 	}
 	m.Log.Info("environment context resolved", "environment", envCtx.Name, "type", envCtx.EnvironmentType, "store", envCtx.StoreName)
+
 	// Stage 1: GitHub webhook secret
 	webhookSecret := github.NewGitHubWebhookSecretReconciler(m.Client, m.Log, envCtx.StoreName, envCtx.StoreKind)
 	if err := webhookSecret.Reconcile(ctx, resolved); err != nil {

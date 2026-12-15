@@ -33,21 +33,20 @@ import (
 	networksv1alpha1 "github.com/blanketops/environments-api/api/networks/v1alpha1"
 	sourcesv1alpha1 "github.com/blanketops/environments-api/api/sources/v1alpha1"
 	"github.com/blanketops/environments/core/events"
-	gitrepoapi "github.com/blanketops/environments/pkg/apis/gitrepository/api"
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	repov1alpha1 "github.com/crossplane-contrib/provider-upjet-github/apis/cluster/repo/v1alpha1"
 	kustomizev1 "github.com/fluxcd/kustomize-controller/api/v1"
 	fluxcdsourcev1 "github.com/fluxcd/source-controller/api/v1"
 	shipwrightv1alpha1 "github.com/shipwright-io/build/pkg/apis/build/v1alpha1"
 	pipelinev1beta1 "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1beta1"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	knnetworkingv1alpha1 "knative.dev/networking/pkg/apis/networking/v1alpha1"
-	knservingv1beta1 "knative.dev/serving/pkg/apis/serving/v1beta1"
-
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	rawevents "k8s.io/client-go/tools/events"
+	knnetworkingv1alpha1 "knative.dev/networking/pkg/apis/networking/v1alpha1"
+	knservingv1beta1 "knative.dev/serving/pkg/apis/serving/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -97,13 +96,13 @@ func NewScheme() *runtime.Scheme {
 	utilruntime.Must(argoeventsv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(shipwrightv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(pipelinev1beta1.AddToScheme(scheme))
-	utilruntime.Must(gitrepoapi.AddToScheme(scheme))
 	utilruntime.Must(fluxcdsourcev1.AddToScheme(scheme))
 	utilruntime.Must(kustomizev1.AddToScheme(scheme))
 	utilruntime.Must(networksv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(certmanagerv1.AddToScheme(scheme))
 	utilruntime.Must(knservingv1beta1.AddToScheme(scheme))
 	utilruntime.Must(knnetworkingv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(repov1alpha1.SchemeBuilder.AddToScheme(scheme))
 
 	scheme.AddKnownTypeWithName(externalSecretGVK, &unstructured.Unstructured{})
 	scheme.AddKnownTypeWithName(externalSecretListGVK, &unstructured.UnstructuredList{})
