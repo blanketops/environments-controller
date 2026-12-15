@@ -26,6 +26,7 @@ package gitrepository
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 
@@ -36,8 +37,10 @@ import (
 	"github.com/blanketops/environments/core/conditions"
 	"github.com/blanketops/environments/core/events"
 	"github.com/blanketops/environments/pkg/apis/gitrepository/application"
+	"github.com/blanketops/environments/pkg/apis/gitrepository/domain"
 	gitrepoResolution "github.com/blanketops/environments/resolution/gitrepository/resolve"
 	"github.com/go-logr/logr"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -52,6 +55,9 @@ type GitRepositoryDomain struct {
 	// gitRepositoryService handles business logic for gitrepository operations.
 	gitRepositoryService *application.GitRepositoryService
 
+	// status persists GitRepository conditions and contract to the CR.
+	status *application.StatusWriter
+
 	// gitRepositoryCache provides generation-scoped, field-level caching for
 	// GitRepository resources. Advisory only: misses and errors fall through
 	// to full computation; correctness never depends on a hit.
@@ -65,10 +71,11 @@ type GitRepositoryDomain struct {
 }
 
 // New returns a new GitRepositoryDomain instance configured with the necessary dependencies.
-func New(gitRepositoryMediator *gitrepository.Mediator, gitRepositoryService *application.GitRepositoryService, domainCache *cache.Cache, eventRecorder *events.EventRecorder, log logr.Logger) *GitRepositoryDomain {
+func New(gitRepositoryMediator *gitrepository.Mediator, gitRepositoryService *application.GitRepositoryService, statusWriter *application.StatusWriter, domainCache *cache.Cache, eventRecorder *events.EventRecorder, log logr.Logger) *GitRepositoryDomain {
 	return &GitRepositoryDomain{
 		gitRepositoryMediator: gitRepositoryMediator,
 		gitRepositoryService:  gitRepositoryService,
+		status:                statusWriter,
 		gitRepositoryCache:    libgitrepository.NewGitRepositoryCache(domainCache),
 		events:                eventRecorder,
 		log:                   log,
@@ -140,10 +147,13 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 
 		// Stage 3: Reconcile Crossplane Repository and RepositoryWebhook
 		log.Info("reconciling gitrepository resources")
-		if err := d.gitRepositoryService.Reconcile(ctx, resolved); err != nil {
+		result, err := d.gitRepositoryService.Reconcile(ctx, resolved)
+		if err != nil {
 			log.Error(err, "gitrepository reconciliation failed")
 			d.events.FromError(gitrepositoryCR, "GitRepositoryReconcileFailed", err)
 			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryStarted", conditions.ConditionFalse, "GitRepositoryReconcileFailed", err.Error())
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "Ready", conditions.ConditionFalse, "Error", err.Error())
+			_ = d.status.Write(ctx, gitrepositoryCR)
 			return err
 		}
 
@@ -152,6 +162,31 @@ func (d *GitRepositoryDomain) Handle(ctx context.Context, cmd command.Command) e
 			d.events.Normal(gitrepositoryCR, "GitRepositoryStarted", "Repository and webhook resources reconciled")
 		}
 		conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "GitRepositoryStarted", conditions.ConditionTrue, "GitRepositoryStarted", "Repository and webhook resources reconciled")
+
+		// Derive Ready condition from provider result.
+		switch result.State {
+		case domain.StateReady:
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "Ready", conditions.ConditionTrue, "Ready", result.Reason)
+		case domain.StatePending:
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "Ready", conditions.ConditionFalse, "Pending", result.Reason)
+		default:
+			conditions.SetCondition(&gitrepositoryCR.Status.Conditions, "Ready", conditions.ConditionFalse, "Error", result.Reason)
+		}
+		// Set RepositoryReconciled on the contract — preserved by the observer.
+		var contract domain.GitRepositoryStatus
+		if len(gitrepositoryCR.Status.Contract.Raw) > 0 {
+			_ = json.Unmarshal(gitrepositoryCR.Status.Contract.Raw, &contract)
+		}
+		contract.RepositoryReconciled = true
+		if raw, merr := json.Marshal(contract); merr == nil {
+			gitrepositoryCR.Status.Contract = runtime.RawExtension{Raw: raw}
+		}
+
+		// Single status write — all conditions set above are persisted here.
+		if err := d.status.Write(ctx, gitrepositoryCR); err != nil {
+			log.Error(err, "failed to persist gitrepository status")
+			return err
+		}
 		log.Info("gitrepository domain handling complete")
 
 	case command.CmdDelete:
