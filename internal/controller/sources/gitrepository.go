@@ -201,9 +201,9 @@ func (r *GitRepositoryReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// GitRepository Service (Mapper and BackendSelector — no StatusWriter, domain owns persistence)
 	mapper := application.NewMapper()
 	statusWriter := application.NewStatusWriter(mgr.GetClient(), r.Log.WithName("gitrepository-status-writer"))
-	r.GitRepositoryService = application.NewGitRepositoryService(mapper, backendSelector)
+	r.GitRepositoryService = application.NewGitRepositoryService(mapper, statusWriter, backendSelector)
 	// Registry ( Domain Registration, domain orchestrates mediator + service)
-	gitRepoDomainInst := gitrepositorydomain.New(r.GitRepositoryMediator, r.GitRepositoryService, statusWriter, cache, eventsRecorder, r.Log.WithName("domain.gitrepository"))
+	gitRepoDomainInst := gitrepositorydomain.New(r.GitRepositoryMediator, r.GitRepositoryService, cache, eventsRecorder, r.Log.WithName("domain.gitrepository"))
 	registry.RegisterDomain(sourcesv1alpha1.GroupVersion.WithKind("GitRepository"), gitRepoDomainInst)
 	// Controller registration
 	return ctrl.NewControllerManagedBy(mgr).
