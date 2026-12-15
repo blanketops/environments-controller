@@ -161,7 +161,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 				contractChanged = true
 				log.Info("patching deployment ref into spec.contract", "deployment", deployment.Name)
 			}
-			ready, msg := checkReady(deployment.Status.Conditions)
+			// DeploymentReady is written by deployment/application.StatusWriter when
+			// all service units are reconciled. Changed from "Ready" in
+			// feat/pkg-apis-hardening when deployment moved to 4 named conditions.
+			ready, msg := checkCondition(deployment.Status.Conditions, "DeploymentReady")
 			conditions = append(conditions, makeCondition(
 				fmt.Sprintf("Deployment.%s.Ready", deployment.Name), ready, "Deployment", msg, now,
 			))
@@ -319,9 +322,13 @@ func checkBuildReady(conditions []metav1.Condition) (bool, string) {
 }
 
 // The condition each Kind reports its outcome under, where that is not Ready.
+// These must stay in sync with the conditions written by pkg/apis/<resource>/application.
 const (
 	condServiceUnitReady = "ServiceUnitReady"
-	condPackageSucceeded = "Succeeded"
+	// PackageApplied is written by packages/application.StatusWriter when the
+	// kapp App reports ReconcileSucceeded. Changed from "Succeeded" in
+	// feat/pkg-apis-hardening when packages moved to 4 named conditions.
+	condPackageSucceeded = "PackageApplied"
 )
 
 // checkReady returns true when Ready=True is present.
