@@ -150,6 +150,7 @@ func (d *BuildDomain) Handle(ctx context.Context, cmd command.Command) error {
 
 		// Stage 4: Build Execution started
 		log.Info("build run started")
+		d.events.Normal(buildCR, "BuildStarted", "Build run dispatched successfully")
 		conditions.SetCondition(&buildCR.Status.Conditions, "BuildStarted", conditions.ConditionTrue, "BuildRunStarted", "Build run has started")
 		log.Info("build domain handling complete")
 
