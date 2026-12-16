@@ -109,24 +109,24 @@ func TestReconcile_WritesWhatTheAppReports(t *testing.T) {
 		wantMessage string
 	}{
 		{
-			name:       "nothing reported yet",
-			app:        newApp(true, ""),
-			wantCond:   condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
+			name:     "nothing reported yet",
+			app:      newApp(true, ""),
+			wantCond: condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
 		},
 		{
-			name:       "reconciling",
-			app:        newApp(true, "", cond(kappctrlv1alpha1.Reconciling, "")),
-			wantCond:   condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
+			name:     "reconciling",
+			app:      newApp(true, "", cond(kappctrlv1alpha1.Reconciling, "")),
+			wantCond: condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
 		},
 		{
-			name:       "fetch failed",
-			app:        newApp(true, "Host key verification failed", cond(kappctrlv1alpha1.ReconcileFailed, "Fetching resources: Error")),
-			wantCond:   condFailed, wantStatus: metav1.ConditionFalse, wantPhase: domain.PackagePhaseFailed, wantMessage: "Host key verification failed",
+			name:     "fetch failed",
+			app:      newApp(true, "Host key verification failed", cond(kappctrlv1alpha1.ReconcileFailed, "Fetching resources: Error")),
+			wantCond: condFailed, wantStatus: metav1.ConditionFalse, wantPhase: domain.PackagePhaseFailed, wantMessage: "Host key verification failed",
 		},
 		{
-			name:       "applied",
-			app:        newApp(true, "", cond(kappctrlv1alpha1.ReconcileSucceeded, "")),
-			wantCond:   condApplied, wantStatus: metav1.ConditionTrue, wantPhase: domain.PackagePhaseSucceeded, wantSuccess: true,
+			name:     "applied",
+			app:      newApp(true, "", cond(kappctrlv1alpha1.ReconcileSucceeded, "")),
+			wantCond: condApplied, wantStatus: metav1.ConditionTrue, wantPhase: domain.PackagePhaseSucceeded, wantSuccess: true,
 		},
 	}
 
