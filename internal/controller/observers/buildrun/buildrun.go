@@ -155,6 +155,12 @@ func (r *Reconciler) buildContractAndConditions(
 
 	buildHash := br.Labels["build-hash"]
 
+	// Derive phase from terminal outcome.
+	phase := "BUILD_PHASE_FAILED"
+	if success {
+		phase = "BUILD_PHASE_SUCCEEDED"
+	}
+
 	// The image is the last one this Build pushed. A successful run replaces
 	// it; a failed run leaves the previous image in place, because that
 	// artifact still exists and is what consumers can deploy.
@@ -168,12 +174,17 @@ func (r *Reconciler) buildContractAndConditions(
 	}
 
 	contractStatus := domain.BuildStatus{
+		Phase:        phase,
 		Success:      success,
 		Message:      message,
 		ExecutionRef: br.Name,
 		BuildHash:    buildHash,
 		Triggered:    true,
 		Image:        image,
+		LastUpdated:  &now,
+	}
+	if !success {
+		contractStatus.LastFailureAt = &now
 	}
 
 	raw, err := json.Marshal(contractStatus)
@@ -243,7 +254,7 @@ func (r *Reconciler) superseded(ctx context.Context, br *shipwrightv1alpha1.Buil
 // manager, watching Shipwright BuildRun resources rather than Build CRs —
 // the BuildRun is what signals whether the build actually succeeded.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer")).WithLegacy(mgr.GetEventRecorderFor("buildrun-observer"))
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&shipwrightv1alpha1.BuildRun{}).
 		Complete(r)

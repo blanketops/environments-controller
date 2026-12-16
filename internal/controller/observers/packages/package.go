@@ -120,7 +120,7 @@ func owningPackage(app *kappctrlv1alpha1.App) string {
 // manager, watching kapp App resources rather than Package CRs — the App is
 // what reports whether the package was actually applied.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("package-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("package-observer")).WithLegacy(mgr.GetEventRecorderFor("package-observer"))
 	r.Status = application.NewStatusWriter(mgr.GetClient(), ctrl.Log.WithName("package-observer-status-writer"))
 
 	return ctrl.NewControllerManagedBy(mgr).

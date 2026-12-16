@@ -200,7 +200,7 @@ func (r *Reconciler) Reconcile(
 // signals whether GitOps delivery succeeded or failed. Watching the Deployment
 // CR itself would give us no signal about what Flux actually did on the cluster.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("deployment-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("deployment-observer")).WithLegacy(mgr.GetEventRecorderFor("deployment-observer"))
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&fluxkustomize.Kustomization{}).
