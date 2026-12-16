@@ -171,7 +171,7 @@ func (r *Reconciler) buildContractAndConditions(
 		Accepted:        success && payloadReceived,
 		Triggered:       triggered,
 		Success:         success,
-		PayloadRecieved: payloadReceived,
+		PayloadReceived: payloadReceived,
 		Message:         "Payload received",
 	}
 
