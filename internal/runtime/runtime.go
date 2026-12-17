@@ -54,7 +54,7 @@ func New(mgr ctrl.Manager) *Runtime {
 
 	eng := engine.NewEngine(reg, ctrl.Log.WithName("environments-engine"))
 	eventRecorder := events.NewEventRecorder(mgr.GetEventRecorder("environments-runtime")).
-		WithLegacy(mgr.GetEventRecorderFor("environments-runtime"))
+		WithLegacy(mgr.GetEventRecorderFor("environments-runtime")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return &Runtime{
 		Cache:    objCache,

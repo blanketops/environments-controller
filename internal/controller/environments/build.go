@@ -35,8 +35,8 @@ import (
 	shipwrightv1alpha1 "github.com/shipwright-io/build/pkg/apis/build/v1alpha1"
 	buildclientset "github.com/shipwright-io/build/pkg/client/clientset/versioned"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/retry"
@@ -174,10 +174,10 @@ func (r *BuildReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	// BuildFailed) which may have been written by the buildrun observer
 	// concurrently and must not be overwritten.
 	domainCondTypes := map[string]bool{
-		"BuildResolved":          true,
-		"BuildCached":            true,
+		"BuildResolved":           true,
+		"BuildCached":             true,
 		"BuildPrerequisitesReady": true,
-		"BuildStarted":           true,
+		"BuildStarted":            true,
 	}
 	var domainConds []metav1.Condition
 	for _, c := range buildCR.Status.Conditions {

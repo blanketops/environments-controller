@@ -200,7 +200,7 @@ func (r *Reconciler) Reconcile(
 // signals whether GitOps delivery succeeded or failed. Watching the Deployment
 // CR itself would give us no signal about what Flux actually did on the cluster.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("deployment-observer")).WithLegacy(mgr.GetEventRecorderFor("deployment-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("deployment-observer")).WithLegacy(mgr.GetEventRecorderFor("deployment-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&fluxkustomize.Kustomization{}).
