@@ -305,7 +305,7 @@ func triggerMatches(triggers []buildresolution.ResolvedBuildPolicy, eventType st
 // manager, watching Build CRs directly and GitHubEvent CRs indirectly via
 // mapGitHubEventToBuilds so a matching trigger event re-enqueues its Build.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("build-observer")).WithLegacy(mgr.GetEventRecorderFor("build-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("build-observer")).WithLegacy(mgr.GetEventRecorderFor("build-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&buildv1.Build{}).

@@ -413,7 +413,7 @@ func (r *Reconciler) mapToEnvironment(ctx context.Context, obj client.Object) []
 // mapToEnvironment so a change on any of them re-enqueues the owning
 // Environment.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer")).WithLegacy(mgr.GetEventRecorderFor("environment-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer")).WithLegacy(mgr.GetEventRecorderFor("environment-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&environmentsv1alpha1.Environment{}).
