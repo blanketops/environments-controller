@@ -38,8 +38,8 @@ permissions:
 env:
   GO_VERSION_FILE: go.mod
   # test-helper (environments-bots) opens one tracking issue per test file and
-  # posts each run's results. Pinned to the commit that added -tests-dir/-exclude.
-  TEST_HELPER_REF: 0a0a2216c78ac8d6458aa5d76d6c7570fc1c2a10
+  # posts each run's results. Pinned to v0.1.2.
+  TEST_HELPER_REF: 3021ba5414ca9f78d5786dce759de53a117b85a5
 
 jobs:
   build:
