@@ -254,7 +254,7 @@ func (r *Reconciler) superseded(ctx context.Context, br *shipwrightv1alpha1.Buil
 // manager, watching Shipwright BuildRun resources rather than Build CRs —
 // the BuildRun is what signals whether the build actually succeeded.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer")).WithLegacy(mgr.GetEventRecorderFor("buildrun-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("buildrun-observer")).WithLegacy(mgr.GetEventRecorderFor("buildrun-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&shipwrightv1alpha1.BuildRun{}).
 		Complete(r)
