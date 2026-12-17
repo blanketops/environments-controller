@@ -47,7 +47,7 @@ func TestCheckCondition(t *testing.T) {
 			name:     "not true, with nothing said",
 			conds:    []metav1.Condition{{Type: condPackageSucceeded, Status: metav1.ConditionUnknown}},
 			condType: condPackageSucceeded,
-			wantMsg:  "Succeeded is not True",
+			wantMsg:  "PackageApplied is not True",
 		},
 		{
 			name:     "another Kind's condition is not this one",
@@ -55,7 +55,7 @@ func TestCheckCondition(t *testing.T) {
 			condType: condServiceUnitReady,
 			wantMsg:  "no ServiceUnitReady condition",
 		},
-		{name: "no conditions", condType: condPackageSucceeded, wantMsg: "no Succeeded condition"},
+		{name: "no conditions", condType: condPackageSucceeded, wantMsg: "no PackageApplied condition"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
