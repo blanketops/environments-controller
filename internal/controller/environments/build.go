@@ -200,7 +200,6 @@ func (r *BuildReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 			return ctrl.Result{}, err
 		}
 	}
-
 	log.Info("reconcile done")
 
 	return ctrl.Result{}, nil

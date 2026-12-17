@@ -1,3 +1,36 @@
+## [0.7.5] - 2026-12-17
+
+### 🚀 Features
+
+- Align gitrepository domain/observer to build pattern (#342)
+- *(events,environment)* Attach legacy recorder for timestamps; rich environment status contract (#353)
+
+### 🐛 Bug Fixes
+
+- *(build)* Emit BuildStarted event on successful dispatch (#346)
+- Align domain and controller wiring after #711 merge (#348)
+- *(controller)* Align condition names after pkg/apis hardening (#355)
+- *(lint)* Gofmt formatting in build.go and package_test.go
+- *(lint)* Suppress SA1019 on GetEventRecorderFor in WithLegacy callsites
+- *(lint)* Suppress SA1019 on remaining GetEventRecorderFor callsites
+- *(test)* Update TestCheckCondition wantMsg for condPackageSucceeded rename
+
+### 📚 Documentation
+
+- Auto-generate code documentation [skip ci] (#351)
+
+### 🚜 Refactor
+
+- *(gitrepository)* Domain owns status write; StatusWriter moves from service to domain (#347)
+
+### ⚙️ Miscellaneous Tasks
+
+- Sync develop with main after release/v0.7.4
+- Resolve merge conflicts from origin/main into release/v0.7.5
+
+### 💼 Other
+
+- Merge release/v0.7.5 into main
 ## [0.7.4] - 2026-12-10
 
 ### 🚀 Features
@@ -8,6 +41,7 @@
 
 - Sync develop with main after release/v0.7.3
 - *(mage)* Update golangci-lint to v2.15.0 for Go 1.27.4 compatibility
+- *(release)* Update changelog for v0.7.4 (#335)
 
 ### 💼 Other
 
