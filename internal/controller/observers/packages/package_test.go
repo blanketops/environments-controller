@@ -34,9 +34,11 @@ import (
 )
 
 const (
-	testNamespace = "default"
-	testPackage   = "package-sample"
-	condSucceeded = "Succeeded"
+	testNamespace   = "default"
+	testPackage     = "package-sample"
+	condApplied     = "PackageApplied"
+	condFailed      = "PackageFailed"
+	condReconciling = "PackageReconciling"
 )
 
 var appKey = client.ObjectKey{Namespace: testNamespace, Name: testPackage}
@@ -100,30 +102,31 @@ func TestReconcile_WritesWhatTheAppReports(t *testing.T) {
 	tests := []struct {
 		name        string
 		app         *kappctrlv1alpha1.App
+		wantCond    string
 		wantStatus  metav1.ConditionStatus
 		wantPhase   domain.PackagePhase
 		wantSuccess bool
 		wantMessage string
 	}{
 		{
-			name:       "nothing reported yet",
-			app:        newApp(true, ""),
-			wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
+			name:     "nothing reported yet",
+			app:      newApp(true, ""),
+			wantCond: condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
 		},
 		{
-			name:       "reconciling",
-			app:        newApp(true, "", cond(kappctrlv1alpha1.Reconciling, "")),
-			wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
+			name:     "reconciling",
+			app:      newApp(true, "", cond(kappctrlv1alpha1.Reconciling, "")),
+			wantCond: condReconciling, wantStatus: metav1.ConditionUnknown, wantPhase: domain.PackagePhasePending,
 		},
 		{
-			name:       "fetch failed",
-			app:        newApp(true, "Host key verification failed", cond(kappctrlv1alpha1.ReconcileFailed, "Fetching resources: Error")),
-			wantStatus: metav1.ConditionFalse, wantPhase: domain.PackagePhaseFailed, wantMessage: "Host key verification failed",
+			name:     "fetch failed",
+			app:      newApp(true, "Host key verification failed", cond(kappctrlv1alpha1.ReconcileFailed, "Fetching resources: Error")),
+			wantCond: condFailed, wantStatus: metav1.ConditionFalse, wantPhase: domain.PackagePhaseFailed, wantMessage: "Host key verification failed",
 		},
 		{
-			name:       "applied",
-			app:        newApp(true, "", cond(kappctrlv1alpha1.ReconcileSucceeded, "")),
-			wantStatus: metav1.ConditionTrue, wantPhase: domain.PackagePhaseSucceeded, wantSuccess: true,
+			name:     "applied",
+			app:      newApp(true, "", cond(kappctrlv1alpha1.ReconcileSucceeded, "")),
+			wantCond: condApplied, wantStatus: metav1.ConditionTrue, wantPhase: domain.PackagePhaseSucceeded, wantSuccess: true,
 		},
 	}
 
@@ -136,9 +139,9 @@ func TestReconcile_WritesWhatTheAppReports(t *testing.T) {
 			if st.Phase != tt.wantPhase || st.Success != tt.wantSuccess || st.Message != tt.wantMessage {
 				t.Errorf("contract = %+v, want phase %s success %v message %q", st, tt.wantPhase, tt.wantSuccess, tt.wantMessage)
 			}
-			succeeded := apimeta.FindStatusCondition(p.Status.Conditions, condSucceeded)
+			succeeded := apimeta.FindStatusCondition(p.Status.Conditions, tt.wantCond)
 			if succeeded == nil || succeeded.Status != tt.wantStatus {
-				t.Errorf("%s = %+v, want %s", condSucceeded, succeeded, tt.wantStatus)
+				t.Errorf("%s = %+v, want %s", tt.wantCond, succeeded, tt.wantStatus)
 			}
 			if !apimeta.IsStatusConditionTrue(p.Status.Conditions, "PackageTriggered") {
 				t.Errorf("a condition set by the Package reconciler was lost: %+v", p.Status.Conditions)
@@ -148,11 +151,11 @@ func TestReconcile_WritesWhatTheAppReports(t *testing.T) {
 }
 
 // TestReconcile_FollowsTheAppOverTime moves one App from failed to applied:
-// the Package ends on the latest outcome, with a single Succeeded condition.
+// the Package ends on the latest outcome, with a single PackageApplied condition.
 func TestReconcile_FollowsTheAppOverTime(t *testing.T) {
 	c := testsupport.NewFakeClient(newPackage(), newApp(true, "fetch failed", cond(kappctrlv1alpha1.ReconcileFailed, "Fetching resources: Error")))
 	observe(t, c)
-	if p, _ := readPackage(t, c); !apimeta.IsStatusConditionFalse(p.Status.Conditions, condSucceeded) {
+	if p, _ := readPackage(t, c); !apimeta.IsStatusConditionFalse(p.Status.Conditions, condFailed) {
 		t.Fatalf("after the failure: %+v", p.Status.Conditions)
 	}
 
@@ -173,12 +176,12 @@ func TestReconcile_FollowsTheAppOverTime(t *testing.T) {
 	}
 	count := 0
 	for _, cd := range p.Status.Conditions {
-		if cd.Type == condSucceeded {
+		if cd.Type == condApplied {
 			count++
 		}
 	}
-	if count != 1 || !apimeta.IsStatusConditionTrue(p.Status.Conditions, condSucceeded) {
-		t.Errorf("conditions = %+v, want one %s=True", p.Status.Conditions, condSucceeded)
+	if count != 1 || !apimeta.IsStatusConditionTrue(p.Status.Conditions, condApplied) {
+		t.Errorf("conditions = %+v, want one %s=True", p.Status.Conditions, condApplied)
 	}
 }
 
@@ -215,7 +218,7 @@ func TestReconcile_IgnoresWhatIsNotItsToReport(t *testing.T) {
 			if err := c.Get(context.Background(), appKey, p); err != nil {
 				return // no Package to check
 			}
-			if apimeta.FindStatusCondition(p.Status.Conditions, condSucceeded) != nil || len(p.Status.Contract.Raw) != 0 {
+			if apimeta.FindStatusCondition(p.Status.Conditions, condApplied) != nil || len(p.Status.Contract.Raw) != 0 {
 				t.Errorf("status was written: conditions=%+v contract=%s", p.Status.Conditions, p.Status.Contract.Raw)
 			}
 		})

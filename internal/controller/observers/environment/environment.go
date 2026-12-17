@@ -53,6 +53,8 @@ import (
 	networksv1alpha1 "github.com/blanketops/environments-api/api/networks/v1alpha1"
 	sourcesv1alpha1 "github.com/blanketops/environments-api/api/sources/v1alpha1"
 	"github.com/blanketops/environments/core/events"
+	environmentapi "github.com/blanketops/environments/pkg/apis/environment/api"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -135,7 +137,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 				contractChanged = true
 				log.Info("patching gitRepository ref into spec.contract", "gitRepository", repo.Name)
 			}
-			ready, msg := checkReady(repo.Status.Conditions)
+			// GitRepository readiness is signalled by RepositoryReady=True (set by
+			// the gitrepository observer). Fall back to the generic Ready condition
+			// for future provider types that may use it instead.
+			ready, msg := checkCondition(repo.Status.Conditions, "RepositoryReady")
+			if !ready {
+				if r2, m2 := checkReady(repo.Status.Conditions); r2 {
+					ready, msg = r2, m2
+				}
+			}
 			conditions = append(conditions, makeCondition(
 				fmt.Sprintf("GitRepository.%s.Ready", repo.Name), ready, "GitRepository", msg, now,
 			))
@@ -151,7 +161,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 				contractChanged = true
 				log.Info("patching deployment ref into spec.contract", "deployment", deployment.Name)
 			}
-			ready, msg := checkReady(deployment.Status.Conditions)
+			// DeploymentReady is written by deployment/application.StatusWriter when
+			// all service units are reconciled. Changed from "Ready" in
+			// feat/pkg-apis-hardening when deployment moved to 4 named conditions.
+			ready, msg := checkCondition(deployment.Status.Conditions, "DeploymentReady")
 			conditions = append(conditions, makeCondition(
 				fmt.Sprintf("Deployment.%s.Ready", deployment.Name), ready, "Deployment", msg, now,
 			))
@@ -239,8 +252,37 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// ── Patch status ──────────────────────────────────────────────────────────
 	phase := aggregatePhase(conditions)
-	contractStatus := map[string]any{"phase": phase}
-	rawStatus, err := json.Marshal(contractStatus)
+	now = metav1.NewTime(time.Now())
+	nowTime := now.Time
+
+	contract := environmentapi.EnvironmentStatusContract{
+		Phase:       environmentapi.EnvironmentPhase(phase),
+		Ready:       phase == string(environmentapi.EnvironmentPhaseReady),
+		ReadyCount:  0,
+		TotalCount:  len(conditions),
+		LastUpdated: &nowTime,
+	}
+
+	// Build component breakdown and counts from the observer conditions.
+	for _, c := range conditions {
+		ready := c.Status == metav1.ConditionTrue
+		if ready {
+			contract.ReadyCount++
+		}
+		contract.Components = append(contract.Components, environmentapi.ComponentStatus{
+			Name:    c.Type,
+			Kind:    c.Reason,
+			Ready:   ready,
+			Message: c.Message,
+		})
+		// First non-ready component sets the top-level message/reason.
+		if !ready && contract.Message == "" {
+			contract.Message = c.Message
+			contract.Reason = c.Reason
+		}
+	}
+
+	rawStatus, err := json.Marshal(contract)
 	if err != nil {
 		log.Error(err, "failed to marshal environment status contract")
 		return ctrl.Result{}, err
@@ -248,7 +290,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	original := env.DeepCopy()
 	env.Status.Contract = runtime.RawExtension{Raw: rawStatus}
-	env.Status.Conditions = conditions
+
+	// Merge observer-owned conditions into the existing slice — preserving
+	// domain-written conditions (EnvironmentResolved, EnvironmentCached,
+	// EnvironmentReady) that the domain controller persisted separately.
+	// Only the observer's component conditions (Build.*.Ready,
+	// GitRepository.*.Ready, etc.) are replaced here.
+	for _, c := range conditions {
+		meta.SetStatusCondition(&env.Status.Conditions, c)
+	}
 
 	if err := r.Status().Patch(ctx, &env, client.MergeFrom(original)); err != nil {
 		log.Error(err, "failed to patch environment status")
@@ -272,9 +322,13 @@ func checkBuildReady(conditions []metav1.Condition) (bool, string) {
 }
 
 // The condition each Kind reports its outcome under, where that is not Ready.
+// These must stay in sync with the conditions written by pkg/apis/<resource>/application.
 const (
 	condServiceUnitReady = "ServiceUnitReady"
-	condPackageSucceeded = "Succeeded"
+	// PackageApplied is written by packages/application.StatusWriter when the
+	// kapp App reports ReconcileSucceeded. Changed from "Succeeded" in
+	// feat/pkg-apis-hardening when packages moved to 4 named conditions.
+	condPackageSucceeded = "PackageApplied"
 )
 
 // checkReady returns true when Ready=True is present.
@@ -305,6 +359,8 @@ func checkCondition(conditions []metav1.Condition, condType string) (bool, strin
 }
 
 // makeCondition builds a standard environment component condition.
+// LastTransitionTime is set to now only on first appearance or status change;
+// subsequent writes with the same status preserve the existing transition time.
 func makeCondition(condType string, ready bool, reason, message string, now metav1.Time) metav1.Condition {
 	status := metav1.ConditionFalse
 	if ready {
@@ -316,6 +372,9 @@ func makeCondition(condType string, ready bool, reason, message string, now meta
 		Reason:             reason,
 		Message:            message,
 		LastTransitionTime: now,
+		// LastTransitionTime is preserved by meta.SetStatusCondition if
+		// the status has not changed — passing now here is safe because
+		// SetStatusCondition only uses it when the status actually flips.
 	}
 }
 
@@ -361,7 +420,7 @@ func (r *Reconciler) mapToEnvironment(ctx context.Context, obj client.Object) []
 // mapToEnvironment so a change on any of them re-enqueues the owning
 // Environment.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer")).WithLegacy(mgr.GetEventRecorderFor("environment-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&environmentsv1alpha1.Environment{}).

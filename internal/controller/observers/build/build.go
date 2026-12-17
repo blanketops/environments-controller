@@ -52,6 +52,7 @@ import (
 	buildv1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	eventsv1alpha1 "github.com/blanketops/environments-api/api/events/v1alpha1"
 	"github.com/blanketops/environments/core/events"
+	"github.com/blanketops/environments/pkg/apis/build/api"
 	"github.com/blanketops/environments/pkg/apis/build/application"
 	"github.com/blanketops/environments/pkg/apis/build/domain"
 	buildresolution "github.com/blanketops/environments/resolution/build/resolve"
@@ -63,12 +64,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
+// Annotation keys used by this observer are defined in pkg/apis/build/api.
+// Aliased here for readability — no local redefinition.
 const (
-	triggerTypeAnnotation   = "build.blanketops.dev/trigger-type"
-	triggerRefAnnotation    = "build.blanketops.dev/trigger-ref"
-	triggerSHAAnnotation    = "build.blanketops.dev/trigger-sha"
-	triggerSourceAnnotation = "build.blanketops.dev/trigger-source"
-	retryAttemptAnnotation  = "build.blanketops.dev/retry-attempt"
+	triggerTypeAnnotation   = api.TriggerTypeAnnotation
+	triggerRefAnnotation    = api.TriggerRefAnnotation
+	triggerSHAAnnotation    = api.TriggerSHAAnnotation
+	triggerSourceAnnotation = api.TriggerSourceAnnotation
+	retryAttemptAnnotation  = api.RetryAttemptAnnotation
 )
 
 // Reconciler mirrors trigger metadata and retry bookkeeping onto Build CRs.
@@ -305,7 +308,7 @@ func triggerMatches(triggers []buildresolution.ResolvedBuildPolicy, eventType st
 // manager, watching Build CRs directly and GitHubEvent CRs indirectly via
 // mapGitHubEventToBuilds so a matching trigger event re-enqueues its Build.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("build-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("build-observer")).WithLegacy(mgr.GetEventRecorderFor("build-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&buildv1.Build{}).

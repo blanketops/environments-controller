@@ -171,7 +171,7 @@ func (r *Reconciler) buildContractAndConditions(
 		Accepted:        success && payloadReceived,
 		Triggered:       triggered,
 		Success:         success,
-		PayloadRecieved: payloadReceived,
+		PayloadReceived: payloadReceived,
 		Message:         "Payload received",
 	}
 
@@ -224,7 +224,7 @@ func (r *Reconciler) buildContractAndConditions(
 // SetupWithManager registers the GitHubEvent observer with the controller
 // manager, watching GitHubEvent CRs.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("githubevent-observer"))
+	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("githubevent-observer")).WithLegacy(mgr.GetEventRecorderFor("githubevent-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 	r.Status = application.NewStatusWriter(mgr.GetClient(), ctrl.Log.WithName("githubevent-status-writer"))
 
 	return ctrl.NewControllerManagedBy(mgr).

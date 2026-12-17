@@ -27,6 +27,7 @@ import (
 
 	environmentsv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
 	"github.com/blanketops/environments/core/command"
+	"github.com/blanketops/environments/core/conditions"
 	"github.com/blanketops/environments/core/predicates"
 	buildapi "github.com/blanketops/environments/pkg/apis/build/api"
 	buildapp "github.com/blanketops/environments/pkg/apis/build/application"
@@ -34,6 +35,7 @@ import (
 	shipwrightv1alpha1 "github.com/shipwright-io/build/pkg/apis/build/v1alpha1"
 	buildclientset "github.com/shipwright-io/build/pkg/client/clientset/versioned"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/events"
@@ -165,6 +167,39 @@ func (r *BuildReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, nil
 	}
 
+	// Persist domain stage conditions (BuildResolved, BuildCached,
+	// BuildPrerequisitesReady, BuildStarted) set by the domain on buildCR.
+	// Only merge condition types that are known domain-stage conditions —
+	// never carry over pre-existing observer conditions (BuildSuccess,
+	// BuildFailed) which may have been written by the buildrun observer
+	// concurrently and must not be overwritten.
+	domainCondTypes := map[string]bool{
+		"BuildResolved":           true,
+		"BuildCached":             true,
+		"BuildPrerequisitesReady": true,
+		"BuildStarted":            true,
+	}
+	var domainConds []metav1.Condition
+	for _, c := range buildCR.Status.Conditions {
+		if domainCondTypes[c.Type] {
+			domainConds = append(domainConds, c)
+		}
+	}
+	if len(domainConds) > 0 {
+		if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+			var latest environmentsv1alpha1.Build
+			if err := r.Get(ctx, req.NamespacedName, &latest); err != nil {
+				return client.IgnoreNotFound(err)
+			}
+			for _, c := range domainConds {
+				conditions.Merge(&latest.Status.Conditions, c)
+			}
+			return r.Status().Update(ctx, &latest)
+		}); err != nil {
+			log.Error(err, "failed to persist domain conditions")
+			return ctrl.Result{}, err
+		}
+	}
 	log.Info("reconcile done")
 
 	return ctrl.Result{}, nil
