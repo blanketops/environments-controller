@@ -1,0 +1,163 @@
+# =============================================================================
+# sync-install.yml — Sync controller image tag and version annotations into
+#                    environments-install on every controller release (admin bot)
+#
+# On every v* tag push the controller go.mod is the ground truth for which
+# version of every BlanketOps component this release depends on. This workflow
+# reads those versions, checks out environments-install, applies them to every
+# version annotation label and to the kustomize image tag, regenerates
+# dist/install.yaml, and opens a PR via the Admin App — an auto-mergeable,
+# GitHub-signed commit, same pattern as sync-rbac.yml.
+#
+# Versions resolved from go.mod at the tagged commit:
+#   environments.blanketops.dev/controller-version  — github.ref_name (the tag)
+#   environments.blanketops.dev/api-version         — blanketops/environments-api
+#   environments.blanketops.dev/contract-version    — blanketops/environments-contract
+#   environments.blanketops.dev/operator-version    — blanketops/environments (library)
+#
+# Triggers: v* tag push (runs on every controller release), or manual dispatch
+# with dry-run (reports what would change, writes nothing).
+#
+# Secrets/variables: same ADMIN_CLIENT_ID variable and ADMIN_APP_PRIVATE_KEY
+# secret as sync-rbac.yml — the Admin App needs Contents: write and Pull
+# requests: write on environments-install.
+# =============================================================================
+name: Sync Install on Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Read only: report what would change, write nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-sync-install
+  cancel-in-progress: false
+
+jobs:
+  sync-install:
+    name: admin sync (install)
+    runs-on: self-hosted
+    steps:
+      - name: Checkout controller at tag
+        uses: actions/checkout@v7
+
+      - name: Extract dependency versions from go.mod
+        id: versions
+        run: |
+          CONTROLLER_VERSION="${{ github.ref_name }}"
+          API_VERSION=$(grep 'blanketops/environments-api ' go.mod | grep -oP 'v[0-9]+\.[0-9]+\.[0-9]+')
+          CONTRACT_VERSION=$(grep 'blanketops/environments-contract ' go.mod | grep -oP 'v[0-9]+\.[0-9]+\.[0-9]+')
+          OPERATOR_VERSION=$(grep '^	github\.com/blanketops/environments ' go.mod | grep -oP 'v[0-9]+\.[0-9]+\.[0-9]+')
+          echo "controller=${CONTROLLER_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "api=${API_VERSION}"               >> "$GITHUB_OUTPUT"
+          echo "contract=${CONTRACT_VERSION}"     >> "$GITHUB_OUTPUT"
+          echo "operator=${OPERATOR_VERSION}"     >> "$GITHUB_OUTPUT"
+          echo "Resolved: controller=${CONTROLLER_VERSION} api=${API_VERSION} contract=${CONTRACT_VERSION} operator=${OPERATOR_VERSION}"
+
+      - name: Mint Admin App token
+        id: admin-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.ADMIN_CLIENT_ID }}
+          private-key: ${{ secrets.ADMIN_APP_PRIVATE_KEY }}
+          owner: blanketops
+          repositories: environments-install
+
+      - name: Checkout environments-install
+        uses: actions/checkout@v7
+        with:
+          repository: blanketops/environments-install
+          token: ${{ steps.admin-token.outputs.token }}
+          path: environments-install
+          ref: main
+
+      - name: Apply version bumps
+        id: bump
+        working-directory: environments-install
+        run: |
+          CONTROLLER="${{ steps.versions.outputs.controller }}"
+          API="${{ steps.versions.outputs.api }}"
+          CONTRACT="${{ steps.versions.outputs.contract }}"
+          OPERATOR="${{ steps.versions.outputs.operator }}"
+
+          # Update all version annotation labels throughout config/
+          find config -name "*.yaml" | xargs sed -i \
+            -e "s|environments\.blanketops\.dev/api-version: .*|environments.blanketops.dev/api-version: ${API}|g" \
+            -e "s|environments\.blanketops\.dev/contract-version: .*|environments.blanketops.dev/contract-version: ${CONTRACT}|g" \
+            -e "s|environments\.blanketops\.dev/controller-version: .*|environments.blanketops.dev/controller-version: ${CONTROLLER}|g" \
+            -e "s|environments\.blanketops\.dev/operator-version: .*|environments.blanketops.dev/operator-version: ${OPERATOR}|g"
+
+          # Update controller image in manager.yaml and kustomization.yaml
+          sed -i "s|ghcr\.io/blanketops/environments-controller:.*|ghcr.io/blanketops/environments-controller:${CONTROLLER}|g" \
+            config/manager/manager.yaml
+          sed -i "s|newTag: .*|newTag: ${CONTROLLER}|" \
+            config/manager/kustomization.yaml
+
+          # Regenerate dist/install.yaml
+          make build-installer
+
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing to sync — environments-install is already up to date."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Changes detected:"
+            git diff --stat
+          fi
+
+      - name: Dry run summary
+        if: inputs.dry-run == true
+        working-directory: environments-install
+        run: |
+          {
+            echo "## Dry run — changes that would be applied"
+            echo ""
+            echo '```'
+            git diff --stat
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open PR
+        if: steps.bump.outputs.changed == 'true' && inputs.dry-run != true
+        working-directory: environments-install
+        env:
+          GH_TOKEN: ${{ steps.admin-token.outputs.token }}
+        run: |
+          CONTROLLER="${{ steps.versions.outputs.controller }}"
+          API="${{ steps.versions.outputs.api }}"
+          CONTRACT="${{ steps.versions.outputs.contract }}"
+          OPERATOR="${{ steps.versions.outputs.operator }}"
+          BRANCH="sync/controller-${CONTROLLER}"
+
+          git config user.name "blanketops-environments-admin[bot]"
+          git config user.email "blanketops-environments-admin[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}"
+          git add -A
+
+          # Write commit message to a temp file to allow multi-line body
+          printf 'chore(sync): bump install to controller %s\n\nAutomatically synced from blanketops/environments-controller@%s.\n\n  controller=%s\n  api=%s\n  contract=%s\n  operator=%s\n' \
+            "${CONTROLLER}" "${CONTROLLER}" "${CONTROLLER}" "${API}" "${CONTRACT}" "${OPERATOR}" \
+            > /tmp/commit-msg.txt
+          git commit -F /tmp/commit-msg.txt
+
+          git push origin "${BRANCH}"
+
+          printf 'Automatically synced from `blanketops/environments-controller@%s`.\n\n| Annotation | Version |\n| --- | --- |\n| `controller-version` | `%s` |\n| `api-version` | `%s` |\n| `contract-version` | `%s` |\n| `operator-version` | `%s` |\n' \
+            "${CONTROLLER}" "${CONTROLLER}" "${API}" "${CONTRACT}" "${OPERATOR}" \
+            > /tmp/pr-body.txt
+
+          gh pr create \
+            --repo blanketops/environments-install \
+            --title "chore(sync): bump install to controller ${CONTROLLER}" \
+            --body-file /tmp/pr-body.txt \
+            --base main \
+            --head "${BRANCH}"
