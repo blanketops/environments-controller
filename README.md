@@ -45,6 +45,14 @@ The controller reconciles:
 
 Infrastructure adapters isolated from Kubernetes layer.
 
+## Contributing and security
+
+This repository is developed in the open, but is not accepting external
+contributions yet — pull requests will be closed without review for now.
+Bug reports opened as issues are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilities are handled privately:
+see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE) for details.
