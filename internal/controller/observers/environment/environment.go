@@ -47,6 +47,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 	"time"
 
 	environmentsv1alpha1 "github.com/blanketops/environments-api/api/environments/v1alpha1"
@@ -58,8 +60,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -252,15 +256,19 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	// ── Patch status ──────────────────────────────────────────────────────────
 	phase := aggregatePhase(conditions)
-	now = metav1.NewTime(time.Now())
-	nowTime := now.Time
+
+	// Deterministic condition order: the list calls above return items in
+	// cache order, which is not stable. An unordered components list makes
+	// every status write differ from the last, which — before this observer's
+	// For() watch had a generation predicate — fed the
+	// write → event → reconcile → write hot loop.
+	sort.Slice(conditions, func(i, j int) bool { return conditions[i].Type < conditions[j].Type })
 
 	contract := environmentapi.EnvironmentStatusContract{
-		Phase:       environmentapi.EnvironmentPhase(phase),
-		Ready:       phase == string(environmentapi.EnvironmentPhaseReady),
-		ReadyCount:  0,
-		TotalCount:  len(conditions),
-		LastUpdated: &nowTime,
+		Phase:      environmentapi.EnvironmentPhase(phase),
+		Ready:      phase == string(environmentapi.EnvironmentPhaseReady),
+		ReadyCount: 0,
+		TotalCount: len(conditions),
 	}
 
 	// Build component breakdown and counts from the observer conditions.
@@ -282,6 +290,22 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		}
 	}
 
+	// Preserve LastUpdated when the content is unchanged — the timestamp
+	// marks the last meaningful transition, not the last reconcile.
+	var previous environmentapi.EnvironmentStatusContract
+	if len(env.Status.Contract.Raw) > 0 {
+		if err := json.Unmarshal(env.Status.Contract.Raw, &previous); err != nil {
+			log.Error(err, "failed to decode existing status contract — treating as changed")
+			previous = environmentapi.EnvironmentStatusContract{}
+		}
+	}
+	if statusContractsEqual(previous, contract) {
+		contract.LastUpdated = previous.LastUpdated
+	} else {
+		nowTime := metav1.NewTime(time.Now()).Time
+		contract.LastUpdated = &nowTime
+	}
+
 	rawStatus, err := json.Marshal(contract)
 	if err != nil {
 		log.Error(err, "failed to marshal environment status contract")
@@ -300,6 +324,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		meta.SetStatusCondition(&env.Status.Conditions, c)
 	}
 
+	// Skip the API write when the merge produced no change. Steady-state
+	// reconciles (triggered by spec patches or child resyncs) must not emit
+	// yet another status update — every write is another watch event.
+	if reflect.DeepEqual(original.Status, env.Status) {
+		log.Info("reconcile complete: status unchanged, skipping patch", "phase", phase)
+		return ctrl.Result{}, nil
+	}
+
 	if err := r.Status().Patch(ctx, &env, client.MergeFrom(original)); err != nil {
 		log.Error(err, "failed to patch environment status")
 		return ctrl.Result{}, err
@@ -307,6 +339,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	log.Info("reconcile complete", "phase", phase, "conditions", len(conditions))
 	return ctrl.Result{}, nil
+}
+
+// statusContractsEqual compares two status contracts ignoring LastUpdated,
+// which is the only field expected to drift between otherwise-identical
+// reconciles.
+func statusContractsEqual(a, b environmentapi.EnvironmentStatusContract) bool {
+	a.LastUpdated = nil
+	b.LastUpdated = nil
+	return reflect.DeepEqual(a, b)
 }
 
 // checkBuildReady returns true when BuildSuccess=True is present.
@@ -423,7 +464,18 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	r.Recorder = events.NewEventRecorder(mgr.GetEventRecorder("environment-observer")).WithLegacy(mgr.GetEventRecorderFor("environment-observer")) //nolint:staticcheck // SA1019: WithLegacy requires record.EventRecorder; no non-deprecated path from ctrl.Manager
 
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&environmentsv1alpha1.Environment{}).
+		// Status-only updates to the Environment must not re-enqueue it: this
+		// observer is the sole Environment status writer, and an unfiltered
+		// For() watch turns every one of its own status patches into another
+		// reconcile — the write → event → reconcile → write hot loop observed
+		// at ~140 reconciles/second. GenerationChangedPredicate passes spec
+		// changes (including this observer's own additive spec.contract ref
+		// patches, which are idempotent) while dropping status-only writes —
+		// the Environment CRD has the status subresource enabled, so status
+		// writes do not bump generation. Child watches stay unfiltered:
+		// child status updates are this observer's entire input.
+		For(&environmentsv1alpha1.Environment{},
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&environmentsv1alpha1.Build{}, handler.EnqueueRequestsFromMapFunc(r.mapToEnvironment)).
 		Watches(&sourcesv1alpha1.GitRepository{}, handler.EnqueueRequestsFromMapFunc(r.mapToEnvironment)).
 		Watches(&environmentsv1alpha1.Deployment{}, handler.EnqueueRequestsFromMapFunc(r.mapToEnvironment)).
