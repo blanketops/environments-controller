@@ -9,7 +9,7 @@ require (
 	github.com/blanketops/environments-api v0.4.6
 	github.com/cert-manager/cert-manager v1.21.3
 	github.com/crossplane-contrib/provider-upjet-github v0.23.0
-	github.com/crossplane/crossplane/apis/v2 v2.4.2
+	github.com/crossplane/crossplane/apis/v2 v2.5.0
 	github.com/fluxcd/kustomize-controller/api v1.10.3
 	github.com/fluxcd/source-controller/api v1.10.3
 	github.com/go-logr/logr v1.4.4
